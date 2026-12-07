@@ -95,7 +95,7 @@ figure{margin:0}
 </header>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#curve">Tempo curve</a><a href="#arch">Architecture</a><a href="#rekordbox">Rekordbox link</a><a href="#engine">Selection engine</a><a href="#screens">Screens</a><a href="#market">Existing apps</a><a href="#stack">Tech stack</a><a href="#roadmap">Roadmap</a><a href="#risks">Risks</a><a href="#decide">Your decisions</a><a href="#sources">Sources</a>
+<a href="#curve">Tempo curve</a><a href="#arch">Architecture</a><a href="#rekordbox">Rekordbox link</a><a href="#engine">Selection engine</a><a href="#control">Pools and genre vote</a><a href="#screens">Screens</a><a href="#market">Existing apps</a><a href="#stack">Tech stack</a><a href="#roadmap">Roadmap</a><a href="#risks">Risks</a><a href="#decide">Your decisions</a><a href="#sources">Sources</a>
 </nav>
 
 <section class="band" id="curve">
@@ -159,11 +159,13 @@ figure{margin:0}
 <tbody>
 <tr><td>pyrekordbox reading <code>master.db</code></td><td>Whole library: title, artist, BPM, key, duration, playlists, history</td><td>Snapshot at start, refresh on demand</td><td>Rekordbox 6 and 7 (tested to 7.0.9 by the project)</td><td><span class="tag g">Use for catalogue</span></td></tr>
 <tr><td>Rekordbox XML export</td><td>Same library data</td><td>Manual</td><td>Any version</td><td><span class="tag y">Fallback</span></td></tr>
-<tr><td>Pro DJ Link (beat-link / prolink-connect)</td><td>Track on each deck, BPM, pitch, which deck is on air</td><td>Real time</td><td>Network players (CDJ/XDJ) on a LAN</td><td><span class="tag g">Best if on CDJs</span></td></tr>
-<tr><td>Polling the history table</td><td>Tracks after they are logged</td><td>Delayed (one older tool logged after ~1 min)</td><td>Controller setups; reading while Rekordbox runs needs testing</td><td><span class="tag y">Test in phase 0</span></td></tr>
+<tr><td>Pro DJ Link (beat-link / prolink-connect)</td><td>Track on each deck, BPM, pitch, which deck is on air</td><td>Real time</td><td>Network players (CDJ/XDJ) on a LAN. The FLX4 is USB only, so not for you</td><td><span class="tag r">Not on FLX4</span></td></tr>
+<tr><td>Polling the history table</td><td>Tracks after they are logged</td><td>Delayed (one older tool logged after ~1 min)</td><td>Controller setups like the FLX4; reading while Rekordbox runs needs testing</td><td><span class="tag y">Main FLX4 route, test in phase 0</span></td></tr>
+<tr><td>Listening to the FLX4's MIDI messages</td><td>Which deck has play pressed and where the crossfader and channel faders sit, so which deck is live. Not the track name</td><td>Real time</td><td>macOS lets a second app read the same MIDI port; Windows often does not</td><td><span class="tag y">Optional booster</span></td></tr>
 <tr><td>Commercial "Now Playing" app</td><td>Now playing feed incl. DDJ controllers</td><td>Real time</td><td>Rekordbox, Serato, others</td><td><span class="tag y">Buy if DIY fails</span></td></tr>
 <tr><td>DJ taps "playing" on the DJ console</td><td>Whatever the DJ confirms</td><td>Instant</td><td>Anything</td><td><span class="tag g">Always keep</span></td></tr>
 </tbody></table></div>
+<div class="card" style="margin-top:20px"><h3>Your setup: DDJ-FLX4 with Rekordbox</h3><p style="margin:0">Plugging in the FLX4 unlocks Performance mode features through Pioneer's Hardware Unlock. Pioneer calls it Core plan equivalent; community users report only part of Core unlocks and the app still shows "Free". Neither matters here: the bridge only <em>reads</em> the library (playlists, genre tags, BPM, key), which works on any plan. For now playing, the plan is: history table polling, plus MIDI deck detection if you are on a Mac, with the tap button always there. If polling proves too slow, the commercial Now Playing app lists DDJ controller support.</p></div>
 <p class="cap" style="margin-top:12px">Note: Rekordbox does not store an "energy" rating. If you use Mixed In Key, its energy level is usually written into the comment tag, which the bridge can parse. Otherwise energy is optional in the engine.</p>
 </div>
 </section>
@@ -210,6 +212,70 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 </div>
 </section>
 
+<section class="band" id="control">
+<div class="wrap">
+<h2>You set the boundaries; the crowd votes inside them, including on genre</h2>
+<p>Two separate controls sit on your DJ console. The <strong>pool</strong> decides which tracks guests can vote for. The <strong>genre vote</strong> lets the room tell you which style it wants next, from a shortlist you choose. The genre vote is only an indicator: nothing changes until you tap "Switch".</p>
+<div class="grid2">
+<div>
+<h3>1. The pool: playlists, genres, or both</h3>
+<p>Tick any of your Rekordbox playlists, tick any genres, then choose how they combine:</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Pool mode</th><th>A track is votable if</th><th>Use it when</th></tr></thead>
+<tbody>
+<tr><td><b>Playlists only</b></td><td>It is in a ticked playlist</td><td>You have curated the night already</td></tr>
+<tr><td><b>Genres only</b></td><td>Its genre is ticked</td><td>Open format, guests roam your library</td></tr>
+<tr><td><b>Both must match</b></td><td>In a ticked playlist <em>and</em> a ticked genre</td><td>Tightest control: "Saturday peak" playlist, tech house only right now</td></tr>
+<tr><td><b>Either</b></td><td>In a ticked playlist <em>or</em> a ticked genre</td><td>Widest choice</td></tr>
+</tbody></table></div>
+<h3 style="margin-top:20px">Plus two switches</h3>
+<ul>
+<li><b>Follow active genre</b> (on/off): when on, track voting narrows to the genre you last switched to. When off, guests vote across the whole pool whatever is playing.</li>
+<li><b>Freeze track votes</b>: pause voting during a run you planned yourself. The genre vote and chat keep going.</li>
+</ul>
+<h3>Genre tags are messy, so map them once</h3>
+<p>Rekordbox genre tags come from wherever you bought the track ("Tech House", "Tech-House", "Minimal / Deep Tech"). Two clean options; the console supports both:</p>
+<ul>
+<li><b>Playlist folder per genre</b> (recommended): e.g. a <code>Crowd</code> folder holding <code>House</code>, <code>Tech House</code>, <code>DnB</code>… Tracks you trust, sorted by you, nothing to clean.</li>
+<li><b>Tag mapping</b>: the console lists every genre tag in your library with a count, and you assign each to a bucket. Unmapped tags stay out of the pool.</li>
+</ul>
+</div>
+<div>
+<h3>2. The genre vote</h3>
+<ul>
+<li>You pick 2 to 8 genres for tonight from: House, Deep House, Tech House, Techno, DnB, Latino, Groove House, Disco (editable list).</li>
+<li>Each phone holds one genre vote and can move it any time. Live percentages show on the screen.</li>
+<li>To stop it flickering, the console marks a genre <span class="tag g">Ready to switch</span> only when it has led by 10+ points for 5 minutes, and at least 20 minutes have passed since the last switch. All three numbers are settings.</li>
+<li>You tap <b>Switch to Tech House</b>. The screen announces "Tech House next", the active genre changes (narrowing track votes if Follow is on), and optionally genre votes reset for a new round.</li>
+</ul>
+<div class="card" style="margin-top:12px">
+<h4 style="margin:0 0 10px;font-size:15px">DJ console: genre indicator</h4>
+<div class="bar"><div>Tech House <span class="tag g">Ready to switch</span><i style="width:100%"></i></div><b>41%</b></div>
+<div class="bar"><div>House (playing)<i class="dim" style="width:61%"></i></div><b>25%</b></div>
+<div class="bar"><div>DnB<i class="dim" style="width:41%"></i></div><b>17%</b></div>
+<div class="bar"><div>Disco<i class="dim" style="width:24%"></i></div><b>10%</b></div>
+<div class="bar"><div>Latino<i class="dim" style="width:17%"></i></div><b>7%</b></div>
+<p style="margin:10px 0 0;color:var(--dim);font-size:14px">Lead held 6 min · last switch 34 min ago · 112 phones voting (sample figures)</p>
+</div>
+<h3 style="margin-top:20px">A genre switch also moves the tempo target</h3>
+<div class="scroll"><table>
+<thead><tr><th>Genre</th><th>Typical BPM</th><th>From house at 125</th></tr></thead>
+<tbody>
+<tr><td>House</td><td class="n">120–130</td><td><span class="tag g">Blend</span></td></tr>
+<tr><td>Deep House</td><td class="n">118–125</td><td><span class="tag g">Blend, step down</span></td></tr>
+<tr><td>Groove House</td><td class="n">≈120–126</td><td><span class="tag g">Blend</span></td></tr>
+<tr><td>Tech House</td><td class="n">122–130</td><td><span class="tag g">Blend</span></td></tr>
+<tr><td>Disco / nu‑disco</td><td class="n">110–130</td><td><span class="tag y">Blend or short ramp</span></td></tr>
+<tr><td>Techno</td><td class="n">125–145+</td><td><span class="tag y">Blend, then climb</span></td></tr>
+<tr><td>Latino (reggaeton)</td><td class="n">90–110</td><td><span class="tag r">Cut or echo out</span></td></tr>
+<tr><td>Drum and bass</td><td class="n">160–180 (most ≈174)</td><td><span class="tag r">Cut, or half time at 87</span></td></tr>
+</tbody></table></div>
+<p class="cap">Ranges are consensus figures from DJ BPM guides; edges vary by source and Groove House has no settled range, so that row is my estimate. Latin house sits at house tempo, so tag it House or Latino as you prefer. For red rows the engine drops the ±6% blend rule for the first track of the new genre, shows "tempo jump: plan a cut", and resumes normal limits after it.</p>
+</div>
+</div>
+</div>
+</section>
+
 <section class="band" id="screens">
 <div class="wrap">
 <h2>Screens: one big display, one phone page, one DJ console</h2>
@@ -229,6 +295,11 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 </div>
 <div style="display:grid;gap:12px;align-content:start">
 <div class="sbox" style="display:flex;gap:12px;align-items:center"><svg class="qr" viewBox="0 0 21 21" aria-label="QR code placeholder"><g fill="#111" id="qrg"></g></svg><div><b>Scan to vote</b><br><span style="color:var(--dim)">crowd.dj/tonight</span></div></div>
+<div class="sbox"><h4>Genre vote · now: House</h4>
+<div class="bar"><div>Tech House<i style="width:100%"></i></div><b>41%</b></div>
+<div class="bar"><div>House<i class="dim" style="width:61%"></i></div><b>25%</b></div>
+<div class="bar"><div>DnB<i class="dim" style="width:41%"></i></div><b>17%</b></div>
+</div>
 <div class="sbox chat"><h4>Chat <span class="pulse" style="color:var(--acc)">● live</span></h4>
 <p><b>Sam</b> this tune!!</p><p><b>Priya</b> play something from 2009</p><p><b>Table 4</b> happy birthday Leah 🎂</p><p><b>Jo</b> bass is unreal</p>
 </div>
@@ -239,12 +310,12 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 <div>
 <h3>Guest phone page (no app, no login)</h3>
 <div class="phone">
-<b>Tonight at The Venue</b><br><span style="color:var(--dim)">You have 2 of 3 votes · next in 6 min</span>
+<b>Tonight at The Venue</b><br><span style="color:var(--dim)">Playing House · your genre vote: Tech House<br>You have 2 of 3 track votes · next in 6 min</span>
 <div class="row"><span>Track One<br><span class="tag g">Up soon</span></span><button class="vbtn off">Voted</button></div>
 <div class="row"><span>Track Two<br><span class="tag g">Up soon</span></span><button class="vbtn">Vote</button></div>
 <div class="row"><span>Track Three<br><span class="tag y">2 tracks away</span></span><button class="vbtn">Vote</button></div>
 <div class="row"><span>Track Five<br><span class="tag r">Later tonight</span></span><button class="vbtn">Vote</button></div>
-<div style="margin-top:10px;color:var(--dim)">Search crate · Chat · Name: Sam</div>
+<div style="margin-top:10px;color:var(--dim)">Tabs: Tracks · Genre vote · Chat · Name: Sam</div>
 </div>
 <h3 style="margin-top:24px">DJ console (tablet or second window)</h3>
 <ul>
@@ -301,7 +372,7 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <div class="wrap">
 <h2>Roadmap: prove the Rekordbox link first, because everything else is standard web work</h2>
 <div class="phase"><div class="t">Phase 0<br>1 weekend</div><div><b>Spike on your own laptop.</b> Read your Rekordbox 7 library with pyrekordbox; confirm BPM and key come out; test whether now playing can be detected on your hardware (controller vs CDJs). This decides the bridge design.</div></div>
-<div class="phase"><div class="t">Phase 1<br>1–2 weeks</div><div><b>MVP night.</b> Hub, phone vote page, big screen, chat with moderation. Library from XML or bridge snapshot. DJ marks now playing by tap. Simple ranking by votes plus key/BPM filter.</div></div>
+<div class="phase"><div class="t">Phase 1<br>1–2 weeks</div><div><b>MVP night.</b> Hub, phone vote page, big screen, chat with moderation, genre vote with indicator, pool controls (playlists, genres, combine mode). Library from XML or bridge snapshot. DJ marks now playing by tap. Simple ranking by votes plus key/BPM filter.</div></div>
 <div class="phase"><div class="t">Phase 2<br>1 week</div><div><b>Automatic now playing</b> via Pro DJ Link or history polling, with tap as fallback.</div></div>
 <div class="phase"><div class="t">Phase 3<br>1–2 weeks</div><div><b>Full engine:</b> tempo curve, effective key with pitch, bridge track search, vote decay and fairness, DJ console sliders.</div></div>
 <div class="phase"><div class="t">Phase 4<br>1 week</div><div><b>MCP layer</b> for Claude: set planning, explanations, post night report (most voted, peak engagement time).</div></div>
@@ -332,10 +403,11 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <div>
 <h2>Decisions I need from you before phase 0</h2>
 <ol>
-<li><strong>Hardware:</strong> DDJ controller, XDJ all in one, or CDJs and mixer? This picks the now playing method.</li>
-<li><strong>Rekordbox version and plan</strong> (7.x, free or subscription).</li>
-<li><strong>Genre and typical set length</strong>, to set the default tempo curve.</li>
-<li><strong>Voting scope:</strong> crowd votes only from your crates (recommended), or free text requests too?</li>
+<li><strong>Hardware:</strong> <span class="tag g">Answered</span> DDJ-FLX4 with Rekordbox (Hardware Unlock). Now playing via history polling plus tap.</li>
+<li><strong>Voting scope:</strong> <span class="tag g">Answered</span> pool of your playlists and/or genres, with a genre vote as an indicator.</li>
+<li><strong>Mac or Windows laptop?</strong> Decides whether MIDI deck detection is possible.</li>
+<li><strong>Genre sorting:</strong> playlist folder per genre (recommended) or tag mapping?</li>
+<li><strong>Typical set length</strong>, to set the default tempo curve.</li>
 <li><strong>Hosting:</strong> cloud with a short domain (recommended), or local only on venue Wi‑Fi?</li>
 </ol>
 </div>
@@ -356,6 +428,9 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <li><a href="https://github.com/evanpurkhiser/prolink-tools">Prolink Tools</a>; <a href="https://fr.github.com/hfanieng/nowplaying_rb_blt_udp">Rekordbox + Beat Link Trigger bridge</a>; <a href="https://nowplaying-help-site.pages.dev/reference/integrations/rekordbox/">Now Playing app, Rekordbox integration</a>; <a href="https://github.com/tombell/legend">Legend (discontinued)</a></li>
 <li><a href="https://mixedinkey.com/workflows/how-to-use-the-camelot-wheel/">Mixed In Key: Camelot wheel</a>; <a href="https://mixedinkey.com/workflows/change-energy-with-camelot-wheel/">energy boost</a>; <a href="https://dj.studio/blog/compatible-keys">DJ.Studio: compatible keys</a></li>
 <li><a href="https://medium.com/@jcamagong/data-science-for-djing-b4c7a422c197">Data Science for DJing</a> (median tempo change under 6 BPM); <a href="https://mixgraph.io/learn/dj-set-planning-guide">Mixgraph set planning</a>; <a href="https://www.digitaldjtips.com/how-to-change-tempo-dj-sets/">Digital DJ Tips: tempo</a>; <a href="https://djtechtools.com/2010/07/25/the-time-line-of-a-dance-floor/">DJTechTools: time line of a dance floor</a></li>
+<li><a href="https://rekordbox.com/en/support/hardware-unlock">Rekordbox Hardware Unlock</a>; <a href="https://www.pioneerdj.com/en-us/product/controller/ddj-flx4/black/specifications/">DDJ-FLX4 specifications</a>; <a href="https://community.pioneerdj.com/hc/en-us/community/posts/51627117008537/comments/51699483961881">community report on partial Core unlock</a></li>
+<li><a href="https://digitaldjpool.com/blog/dj-bpm-guide/">Digital DJ Pool BPM guide</a>; <a href="https://learningmusic.ableton.com/make-beats/tempo-and-genre.html">Ableton: tempo and genre</a>; <a href="https://dj.studio/blog/tempos-bpms-edm">DJ.Studio: EDM tempos</a>; <a href="https://www.mixgraph.io/learn/bpm-guide">Mixgraph BPM guide</a></li>
+<li><a href="https://www.nowplayingapp.com/tutorials/pioneer-ddj-controllers">Now Playing: Pioneer DDJ controllers</a></li>
 <li><a href="https://apps.apple.com/us/app/rekwest-song-requests/id6468363286">Rekwest</a>, <a href="https://apps.apple.com/us/app/vibequeue/id6759801098">VibeQueue</a>, <a href="https://apps.apple.com/us/app/jamvote/id6756601136">JamVote</a>, <a href="https://apps.apple.com/us/app/-/id6757018633">Jukebox</a>, <a href="https://apps.apple.com/us/app/tell-the-dj/id1594097997">Tell the DJ</a>, <a href="https://www.producthunt.com/posts/thank-you-dj">Thank You DJ</a></li>
 </ul>
 <p class="foot">Semitone figure is from equal temperament (2^(1/12) ≈ 1.0595, so about 6% tempo per semitone). Tempo curve values are a starting template, not a rule.</p>
