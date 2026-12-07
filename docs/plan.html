@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crowd DJ Queue Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical plan for a build, read by its owner and possibly a developer
+   IDEA a club night's running order: the night's tempo line is the spine of the page
+   PICTURE the target BPM curve across the night with tracks dotted on it, coloured by Camelot key
+   COLOUR fixed night palette: deep oxblood ground, warm white ink, coral accent, key-wheel hues for keys
+   TYPE Archivo 800 for heads, Archivo for text
+   LAYOUT title and verdict across the top, full width curve beneath; phone stacks title, curve, sections */
+:root{color-scheme:dark;--bg:#170a0f;--panel:#22121a;--line:#3d2530;--ink:#f6eef0;--dim:#c9b5bc;--acc:#ff5d6c;--ok:#7fd6a4;--warn:#ffc65c}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,52px)}
+h2{font-size:clamp(24px,3vw,32px);margin-top:.2em}
+h3{font-size:19px}
+p{max-width:70ch;margin:0 0 1em}
+a{color:var(--acc)}
+.lede{font-size:18px;color:var(--ink);max-width:62ch}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:end}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font-size:26px;font-weight:800;white-space:nowrap}
+.kpi span{color:var(--dim);font-size:14px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-block:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:8px;font-size:14px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--panel);outline:2px solid var(--acc)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.fig{position:relative;min-height:360px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:Archivo,system-ui,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.cap{color:var(--dim);font-size:14px;margin-top:8px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--dim)}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap}
+.g{background:#1f3b2c;color:var(--ok)}.y{background:#3e3216;color:var(--warn)}.r{background:#45161d;color:#ff9aa4}
+pre{overflow-x:auto;background:#0e0609;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:14px;line-height:1.5}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+ul,ol{padding-left:1.2em;max-width:72ch}
+li{margin-bottom:.35em}
+figure{margin:0}
+.diag svg{width:100%;height:auto;display:block;color:var(--ink)}
+.screen{background:#0b0508;border:10px solid #2c2a2b;border-radius:14px;padding:14px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;font-size:14px}
+.sbox{background:#1b0d13;border-radius:8px;padding:12px}
+.sbox h4{margin:0 0 8px;font-size:13px;color:var(--dim);font-weight:600}
+.now{font-size:22px;font-weight:800;line-height:1.15}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 3.2em;gap:8px;align-items:center;margin:6px 0}
+.bar i{display:block;height:8px;border-radius:4px;background:var(--acc);margin-top:3px}
+.bar i.dim{background:#6b4652}
+.chat p{margin:0 0 6px;font-size:13px}
+.chat b{color:var(--warn)}
+.qr{width:96px;height:96px;background:#fff;border-radius:6px;padding:6px}
+.phone{max-width:300px;margin:0 auto;background:#0b0508;border:8px solid #2c2a2b;border-radius:28px;padding:14px;font-size:14px}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.vbtn{font:600 14px Archivo,sans-serif;background:var(--acc);color:#1a0a0f;border:0;border-radius:8px;min-height:36px;padding:0 12px}
+.vbtn.off{background:#3a2530;color:var(--dim)}
+.phase{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.phase .t{font-weight:800;font-size:15px;color:var(--acc)}
+.foot{color:var(--dim);font-size:14px}
+@media(max-width:820px){.top,.grid2,.screen{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--dim);text-align:left;flex:none;max-width:45%}.phase{grid-template-columns:minmax(0,1fr);gap:4px}}
+@media(prefers-reduced-motion:no-preference){.pulse{animation:p 2.4s ease-in-out infinite}@keyframes p{50%{opacity:.35}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap top">
+<div>
+<h1>Crowd voted DJ queue: build plan</h1>
+<p class="lede">Feasible, with one important design choice: the crowd's votes <strong>rank</strong> the queue, and a mixing engine picks the winner that actually fits the current key and the night's tempo curve. The DJ still presses play. Rekordbox has no public API for loading decks, so a small local "bridge" on the DJ laptop reads the library and the now playing track, and an MCP server sits on top of that bridge for Claude assisted planning.</p>
+</div>
+<div class="kpis">
+<div class="kpi"><b>±6%</b><span>max pitch per mix (≈1 semitone)</span></div>
+<div class="kpi"><b>≤6 BPM</b><span>typical step between tracks</span></div>
+<div class="kpi"><b>4 moves</b><span>safe Camelot transitions</span></div>
+<div class="kpi"><b>5 phases</b><span>MVP usable after phase 1</span></div>
+</div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#curve">Tempo curve</a><a href="#arch">Architecture</a><a href="#rekordbox">Rekordbox link</a><a href="#engine">Selection engine</a><a href="#screens">Screens</a><a href="#market">Existing apps</a><a href="#stack">Tech stack</a><a href="#roadmap">Roadmap</a><a href="#risks">Risks</a><a href="#decide">Your decisions</a><a href="#sources">Sources</a>
+</nav>
+
+<section class="band" id="curve">
+<div class="wrap">
+<h2>The night climbs about 20 BPM over five hours, never more than a few BPM per mix</h2>
+<div class="fig" id="curveFig"><svg id="cs" role="img" aria-label="Target tempo rises from 108 BPM at 21:00 to a 127 BPM plateau from midnight, easing to 122 for the last track, with example tracks dotted along it coloured by key"></svg></div>
+<p class="cap">Example 21:00 to 02:00 house/commercial night. The shaded band is the tolerance the engine accepts (±3 BPM around target). Dots are sample tracks, coloured by Camelot key number. Every value here is configurable per event and genre; the shape (warm up below peak, climb gradually, hold the plateau, ease out) is the part taken from DJ practice.</p>
+</div>
+</section>
+
+<section class="band" id="arch" style="background:#1d0d14">
+<div class="wrap">
+<h2>Architecture: the cloud hub handles the crowd, the laptop bridge handles Rekordbox</h2>
+<figure class="diag">
+<svg viewBox="0 0 1000 420" role="img" aria-label="Phones and the big screen talk to a cloud hub over websockets; a bridge on the DJ laptop reads Rekordbox and pushes the library and now playing to the hub; an MCP server wraps the bridge for Claude">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.6">
+<rect x="20" y="40" width="190" height="90" rx="12"/>
+<rect x="20" y="270" width="190" height="90" rx="12"/>
+<rect x="390" y="130" width="220" height="140" rx="12" stroke="#ff5d6c" stroke-width="2.4"/>
+<rect x="760" y="40" width="220" height="100" rx="12"/>
+<rect x="760" y="190" width="220" height="70" rx="12"/>
+<rect x="760" y="300" width="220" height="90" rx="12"/>
+<rect x="740" y="20" width="260" height="390" rx="16" stroke-dasharray="6 6" opacity=".5"/>
+<line x1="210" y1="85" x2="388" y2="170" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<line x1="210" y1="315" x2="388" y2="235" marker-start="url(#ar)"/>
+<line x1="758" y1="90" x2="612" y2="170" marker-end="url(#ar)"/>
+<line x1="870" y1="190" x2="870" y2="142" marker-end="url(#ar)"/>
+<line x1="870" y1="300" x2="870" y2="262" marker-end="url(#ar)"/>
+<line x1="612" y1="240" x2="758" y2="225" marker-end="url(#ar)" marker-start="url(#ar)"/>
+</g>
+<g fill="currentColor" font-size="15" text-anchor="middle">
+<text x="115" y="80" font-weight="800">Guest phones</text><text x="115" y="104" font-size="13">vote, search, chat</text>
+<text x="115" y="310" font-weight="800">Big screen</text><text x="115" y="334" font-size="13">QR, up next, votes, chat</text>
+<text x="500" y="180" font-weight="800">Cloud hub</text><text x="500" y="205" font-size="13">Node + WebSockets</text><text x="500" y="226" font-size="13">votes, chat, queue state</text><text x="500" y="247" font-size="13">selection engine</text>
+<text x="870" y="78" font-weight="800">Bridge service</text><text x="870" y="100" font-size="13">library snapshot</text><text x="870" y="120" font-size="13">now playing detector</text>
+<text x="870" y="222" font-weight="800">MCP server</text><text x="870" y="244" font-size="13">tools for Claude</text>
+<text x="870" y="335" font-weight="800">Rekordbox 7</text><text x="870" y="358" font-size="13">master.db, Pro DJ Link</text>
+<text x="870" y="400" font-size="13" opacity=".8">DJ laptop</text>
+<text x="300" y="112" font-size="13">votes, chat</text>
+<text x="290" y="300" font-size="13">live updates</text>
+<text x="690" y="118" font-size="13">outbound socket</text>
+<text x="686" y="258" font-size="13">read queue, lock next</text>
+</g>
+</svg>
+<figcaption class="cap">The bridge makes an <em>outbound</em> connection to the hub, so no ports need opening on venue Wi‑Fi and guests on 4G/5G can still vote. MCP is deliberately not in the real time path: it is a protocol for an AI assistant to call tools, which is ideal for "plan my set" or "why was this chosen?", but the live queue should run without it.</figcaption>
+</figure>
+<div class="grid2" style="margin-top:28px">
+<div class="card"><h3>Why not do it all through MCP?</h3><p>An MCP server only does something when an AI client calls it. Your live queue needs to update every few seconds whether or not Claude is open. So the dependable piece is a plain bridge service; the MCP server is a thin wrapper exposing the same functions (library search, now playing, current votes, suggest next, set tempo curve) so you can ask Claude things like "build me a 2 hour warm up from my house crate that ends at 124 BPM".</p></div>
+<div class="card"><h3>Reuse before you build</h3><p>An open source <code>rekordbox-mcp</code> server (davehenke, Python, built on pyrekordbox) already exposes library search and history. Fork it for the MCP layer and add live tools. pyrekordbox handles the SQLCipher encryption on Rekordbox 6/7 <code>master.db</code>. Writes must happen with Rekordbox closed, so the design keeps the bridge <strong>read only</strong>.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="rekordbox">
+<div class="wrap">
+<h2>Connecting to Rekordbox: read the library easily, detect now playing by hardware</h2>
+<p>There is no official way to tell Rekordbox to load a track. That is a feature, not a bug: the DJ should stay in control of the mix. The bridge needs two things, the library (BPM, key, length, artwork) and what is playing now.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Method</th><th>Gives you</th><th>Live?</th><th>Works with</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>pyrekordbox reading <code>master.db</code></td><td>Whole library: title, artist, BPM, key, duration, playlists, history</td><td>Snapshot at start, refresh on demand</td><td>Rekordbox 6 and 7 (tested to 7.0.9 by the project)</td><td><span class="tag g">Use for catalogue</span></td></tr>
+<tr><td>Rekordbox XML export</td><td>Same library data</td><td>Manual</td><td>Any version</td><td><span class="tag y">Fallback</span></td></tr>
+<tr><td>Pro DJ Link (beat-link / prolink-connect)</td><td>Track on each deck, BPM, pitch, which deck is on air</td><td>Real time</td><td>Network players (CDJ/XDJ) on a LAN</td><td><span class="tag g">Best if on CDJs</span></td></tr>
+<tr><td>Polling the history table</td><td>Tracks after they are logged</td><td>Delayed (one older tool logged after ~1 min)</td><td>Controller setups; reading while Rekordbox runs needs testing</td><td><span class="tag y">Test in phase 0</span></td></tr>
+<tr><td>Commercial "Now Playing" app</td><td>Now playing feed incl. DDJ controllers</td><td>Real time</td><td>Rekordbox, Serato, others</td><td><span class="tag y">Buy if DIY fails</span></td></tr>
+<tr><td>DJ taps "playing" on the DJ console</td><td>Whatever the DJ confirms</td><td>Instant</td><td>Anything</td><td><span class="tag g">Always keep</span></td></tr>
+</tbody></table></div>
+<p class="cap" style="margin-top:12px">Note: Rekordbox does not store an "energy" rating. If you use Mixed In Key, its energy level is usually written into the comment tag, which the bridge can parse. Otherwise energy is optional in the engine.</p>
+</div>
+</section>
+
+<section class="band" id="engine" style="background:#1d0d14">
+<div class="wrap">
+<h2>Selection engine: votes decide among tracks that will actually mix</h2>
+<div class="grid2">
+<div>
+<p>Each time the next slot needs filling (about 90 seconds before the current track's mix out point) the engine runs two stages.</p>
+<h3>1. Hard filters (can it be mixed at all?)</h3>
+<ul>
+<li><strong>Tempo:</strong> the pitch needed to match the target BPM must be within ±6%. Half and double time count (a 87 BPM track can sit at 174).</li>
+<li><strong>Key:</strong> the <em>effective</em> key after pitching must be a compatible Camelot move from the current track. With key lock off, every ~6% of pitch moves the key one semitone (12·log₂(new/old) semitones), so the engine calculates this rather than trusting the file's key.</li>
+<li><strong>Freshness:</strong> not played tonight, and the artist not in the last three tracks.</li>
+<li><strong>DJ crate:</strong> only tracks in the crates the DJ marked as votable tonight.</li>
+</ul>
+<h3>2. Score the survivors</h3>
+<pre><code>score = 0.50·V + 0.25·K + 0.20·T + 0.05·E
+V  votes, decayed (half life 15 min), ÷ top track's votes
+K  key fit (table right)
+T  exp(−(ΔBPM / 3)²)  vs target curve now
+E  energy fits phase (rising early, steady at peak)</code></pre>
+<p>Weights are sliders on the DJ console.</p>
+</div>
+<div>
+<div class="scroll"><table>
+<thead><tr><th>Camelot move</th><th>Example from 8A</th><th>K</th><th>Feel</th></tr></thead>
+<tbody>
+<tr><td>Same key</td><td>8A</td><td class="n">1.00</td><td>Seamless</td></tr>
+<tr><td>±1 same letter</td><td>7A, 9A</td><td class="n">0.90</td><td>Smooth, +1 a gentle lift</td></tr>
+<tr><td>Relative major/minor</td><td>8B</td><td class="n">0.85</td><td>Mood change</td></tr>
+<tr><td>+2 energy boost</td><td>10A</td><td class="n">0.55</td><td>Lift; use sparingly</td></tr>
+<tr><td>Diagonal (±1 and flip)</td><td>9B, 7B</td><td class="n">0.40</td><td>Works for some tracks</td></tr>
+<tr><td>Anything else</td><td>3A</td><td class="n">0</td><td>Needs a bridge track</td></tr>
+</tbody></table></div>
+<div class="card" style="margin-top:20px">
+<h3>The bridge track trick</h3>
+<p>If the crowd's favourite is not compatible yet, the engine searches the library for one track that connects current → bridge → favourite within tempo limits. The big screen then shows <em>"Mr Brightside: 2 tracks away"</em>. Votes are respected, the mix stays clean, and guests can see their pick coming.</p>
+<p style="margin:0">Fair voting: each phone gets 3 votes, regaining one every 10 minutes, one vote per track. This stops a single table flooding the queue.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="screens">
+<div class="wrap">
+<h2>Screens: one big display, one phone page, one DJ console</h2>
+<div class="grid2">
+<div>
+<h3>Big screen (16:9, 1080p+)</h3>
+<div class="screen" aria-label="Sample big screen layout">
+<div style="display:grid;gap:12px">
+<div class="sbox"><h4>Now playing · 126 BPM · 8A</h4><div class="now">Sample Artist – Night Drive</div></div>
+<div class="sbox"><h4>Up next (locked) · 127 BPM · 9A</h4><div class="now" style="font-size:18px">Another Act – Lift Off</div></div>
+<div class="sbox"><h4>Crowd votes</h4>
+<div class="bar"><div>Track One<i style="width:100%"></i></div><b>42</b></div>
+<div class="bar"><div>Track Two<i style="width:71%"></i></div><b>30</b></div>
+<div class="bar"><div>Track Three · 2 tracks away<i class="dim" style="width:57%"></i></div><b>24</b></div>
+<div class="bar"><div>Track Four<i style="width:33%"></i></div><b>14</b></div>
+</div>
+</div>
+<div style="display:grid;gap:12px;align-content:start">
+<div class="sbox" style="display:flex;gap:12px;align-items:center"><svg class="qr" viewBox="0 0 21 21" aria-label="QR code placeholder"><g fill="#111" id="qrg"></g></svg><div><b>Scan to vote</b><br><span style="color:var(--dim)">crowd.dj/tonight</span></div></div>
+<div class="sbox chat"><h4>Chat <span class="pulse" style="color:var(--acc)">● live</span></h4>
+<p><b>Sam</b> this tune!!</p><p><b>Priya</b> play something from 2009</p><p><b>Table 4</b> happy birthday Leah 🎂</p><p><b>Jo</b> bass is unreal</p>
+</div>
+</div>
+</div>
+<p class="cap">Sample names. Layout fits a TV seen from across a room: 40px+ text on the real screen, high contrast, nothing scrolling except chat.</p>
+</div>
+<div>
+<h3>Guest phone page (no app, no login)</h3>
+<div class="phone">
+<b>Tonight at The Venue</b><br><span style="color:var(--dim)">You have 2 of 3 votes · next in 6 min</span>
+<div class="row"><span>Track One<br><span class="tag g">Up soon</span></span><button class="vbtn off">Voted</button></div>
+<div class="row"><span>Track Two<br><span class="tag g">Up soon</span></span><button class="vbtn">Vote</button></div>
+<div class="row"><span>Track Three<br><span class="tag y">2 tracks away</span></span><button class="vbtn">Vote</button></div>
+<div class="row"><span>Track Five<br><span class="tag r">Later tonight</span></span><button class="vbtn">Vote</button></div>
+<div style="margin-top:10px;color:var(--dim)">Search crate · Chat · Name: Sam</div>
+</div>
+<h3 style="margin-top:24px">DJ console (tablet or second window)</h3>
+<ul>
+<li>Top 5 mixable candidates with reasons ("8A→9A, +1.2 BPM, 30 votes")</li>
+<li>Confirm or override "up next"; mark now playing manually</li>
+<li>Tempo curve and weight sliders, crate selection</li>
+<li>Chat moderation: hide message, mute device, word filter</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="market" style="background:#1d0d14">
+<div class="wrap">
+<h2>Existing apps do requests and votes; none found mixes by key and tempo</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>App</th><th>Votes</th><th>QR, no app</th><th>DJ software link</th><th>Key/tempo aware</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Rekwest</td><td>Yes</td><td>Yes</td><td>Accepted requests stream into Rekordbox, Serato, Traktor and others</td><td>Not stated</td><td>Closest to your idea</td></tr>
+<tr><td>VibeQueue</td><td>Yes</td><td>Link/QR</td><td>Not stated</td><td>Not stated</td><td>Paid requests via Stripe</td></tr>
+<tr><td>JamVote</td><td>Yes, live reorder</td><td>Premium</td><td>Streaming services</td><td>No</td><td>House party focus</td></tr>
+<tr><td>Jukebox – Party Playlist</td><td>Vote currency</td><td>QR/link</td><td>Apple Music, Spotify</td><td>No</td><td>Not for public DJ use</td></tr>
+<tr><td>Tell the DJ</td><td>Upvotes</td><td>Session QR</td><td>No</td><td>No</td><td>Co‑hosts on Pro</td></tr>
+<tr><td>Thank You DJ</td><td>Repeat request = upvote</td><td>Yes</td><td>No</td><td>No</td><td>Tipping</td></tr>
+</tbody></table></div>
+<p class="cap">From app store and vendor listings, December 2026; features may have changed and I have not tested them. The gap worth building is the combination you described: harmonic and tempo aware ranking, a live big screen with chat, and a direct Rekordbox link. If you only wanted requests, buying Rekwest would be cheaper than building.</p>
+</div>
+</section>
+
+<section class="band" id="stack">
+<div class="wrap">
+<h2>Tech stack: boring, cheap and fast enough</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Part</th><th>Choice</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Hub server</td><td>Node.js, Fastify, Socket.IO, SQLite</td><td>Real time rooms out of the box; one small VM handles a few hundred phones</td></tr>
+<tr><td>Front ends</td><td>Plain HTML/JS or Svelte, three routes: <code>/screen</code>, <code>/vote</code>, <code>/dj</code></td><td>Phones load in under a second on poor club signal</td></tr>
+<tr><td>Bridge</td><td>Python, pyrekordbox, websocket client</td><td>pyrekordbox is the most mature Rekordbox reader</td></tr>
+<tr><td>Now playing (CDJs)</td><td>prolink-connect (Node) or Beat Link Trigger</td><td>Proven Pro DJ Link readers</td></tr>
+<tr><td>MCP server</td><td>Python FastMCP, forked from rekordbox-mcp</td><td>Same language as bridge, reuse its library tools</td></tr>
+<tr><td>Hosting</td><td>Fly.io, Railway or Render, about £5 to £10 a month</td><td>Custom domain for a short QR URL; HTTPS needed for phones</td></tr>
+<tr><td>QR</td><td>Generated in browser, encodes event URL</td><td>Rotate per event to stop remote spam</td></tr>
+</tbody></table></div>
+<h3 style="margin-top:24px">Proposed MCP tools</h3>
+<pre><code>search_library(query, crate?)        get_now_playing()
+get_vote_board()                     suggest_next(n=5, explain=true)
+set_tempo_curve(points)              lock_next(track_id)
+plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code></pre>
+</div>
+</section>
+
+<section class="band" id="roadmap" style="background:#1d0d14">
+<div class="wrap">
+<h2>Roadmap: prove the Rekordbox link first, because everything else is standard web work</h2>
+<div class="phase"><div class="t">Phase 0<br>1 weekend</div><div><b>Spike on your own laptop.</b> Read your Rekordbox 7 library with pyrekordbox; confirm BPM and key come out; test whether now playing can be detected on your hardware (controller vs CDJs). This decides the bridge design.</div></div>
+<div class="phase"><div class="t">Phase 1<br>1–2 weeks</div><div><b>MVP night.</b> Hub, phone vote page, big screen, chat with moderation. Library from XML or bridge snapshot. DJ marks now playing by tap. Simple ranking by votes plus key/BPM filter.</div></div>
+<div class="phase"><div class="t">Phase 2<br>1 week</div><div><b>Automatic now playing</b> via Pro DJ Link or history polling, with tap as fallback.</div></div>
+<div class="phase"><div class="t">Phase 3<br>1–2 weeks</div><div><b>Full engine:</b> tempo curve, effective key with pitch, bridge track search, vote decay and fairness, DJ console sliders.</div></div>
+<div class="phase"><div class="t">Phase 4<br>1 week</div><div><b>MCP layer</b> for Claude: set planning, explanations, post night report (most voted, peak engagement time).</div></div>
+<div class="phase" style="border:0"><div class="t">Phase 5<br>ongoing</div><div><b>Polish:</b> themes per event, offline local mode on a travel router, analytics dashboard.</div></div>
+</div>
+</section>
+
+<section class="band" id="risks">
+<div class="wrap">
+<h2>Risks and how the plan handles them</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Risk</th><th>Likelihood</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Rekordbox update breaks database reading</td><td><span class="tag y">Medium</span></td><td>Read only; XML fallback; pin Rekordbox version for gigs</td></tr>
+<tr><td>Now playing not detectable on a DDJ controller</td><td><span class="tag y">Medium</span></td><td>Manual tap, or the commercial Now Playing app as a source</td></tr>
+<tr><td>Venue Wi‑Fi poor</td><td><span class="tag y">Medium</span></td><td>Cloud hosted so guests use mobile data; tiny page weight</td></tr>
+<tr><td>Offensive chat on a public screen</td><td><span class="tag r">High</span></td><td>Word filter, 2 second screen delay, DJ hide/mute, rate limits</td></tr>
+<tr><td>Vote brigading by one group</td><td><span class="tag y">Medium</span></td><td>Vote tokens per device, decay, DJ override</td></tr>
+<tr><td>Bad key tags make a clash</td><td><span class="tag y">Medium</span></td><td>DJ confirms; Camelot is a guide, not a guarantee, so the DJ still listens</td></tr>
+<tr><td>Data protection (UK GDPR)</td><td><span class="tag g">Low</span></td><td>Nicknames only, no accounts, chat deleted after the event, short privacy note on the vote page</td></tr>
+</tbody></table></div>
+<p class="cap">Music licensing is unaffected: the venue's PPL PRS licence covers playing the music, and the app only shows titles. Consumer streaming services such as Spotify do not licence DJ public performance, which is one reason to keep the catalogue in your own Rekordbox library.</p>
+</div>
+</section>
+
+<section class="band" id="decide" style="background:#1d0d14">
+<div class="wrap grid2">
+<div>
+<h2>Decisions I need from you before phase 0</h2>
+<ol>
+<li><strong>Hardware:</strong> DDJ controller, XDJ all in one, or CDJs and mixer? This picks the now playing method.</li>
+<li><strong>Rekordbox version and plan</strong> (7.x, free or subscription).</li>
+<li><strong>Genre and typical set length</strong>, to set the default tempo curve.</li>
+<li><strong>Voting scope:</strong> crowd votes only from your crates (recommended), or free text requests too?</li>
+<li><strong>Hosting:</strong> cloud with a short domain (recommended), or local only on venue Wi‑Fi?</li>
+</ol>
+</div>
+<div class="card">
+<h3>My recommendation</h3>
+<p>Build phases 0 and 1 first and run one real night with manual now playing. The crowd experience (QR, votes, chat, screen) is where the value is, and it does not depend on the hard Rekordbox parts. Automate only what proves annoying on the night.</p>
+<p style="margin:0">Keep the DJ as the final decision maker. Every source on harmonic mixing says the same: the wheel narrows the choice, your ears make it.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="sources">
+<div class="wrap">
+<h2>Sources</h2>
+<ul class="foot">
+<li><a href="https://pypi.org/project/pyrekordbox/">pyrekordbox (PyPI)</a> and <a href="https://pyrekordbox.readthedocs.io/en/latest/quickstart.html">docs</a>: SQLCipher <code>master.db</code>, tested Rekordbox versions</li>
+<li><a href="https://glama.ai/mcp/servers/@davehenke/rekordbox-mcp">davehenke/rekordbox-mcp</a>; <a href="https://glama.ai/mcp/servers/interfluve-wav/rekordbox-smart-mcp">rekordbox-smart-mcp</a></li>
+<li><a href="https://github.com/evanpurkhiser/prolink-tools">Prolink Tools</a>; <a href="https://fr.github.com/hfanieng/nowplaying_rb_blt_udp">Rekordbox + Beat Link Trigger bridge</a>; <a href="https://nowplaying-help-site.pages.dev/reference/integrations/rekordbox/">Now Playing app, Rekordbox integration</a>; <a href="https://github.com/tombell/legend">Legend (discontinued)</a></li>
+<li><a href="https://mixedinkey.com/workflows/how-to-use-the-camelot-wheel/">Mixed In Key: Camelot wheel</a>; <a href="https://mixedinkey.com/workflows/change-energy-with-camelot-wheel/">energy boost</a>; <a href="https://dj.studio/blog/compatible-keys">DJ.Studio: compatible keys</a></li>
+<li><a href="https://medium.com/@jcamagong/data-science-for-djing-b4c7a422c197">Data Science for DJing</a> (median tempo change under 6 BPM); <a href="https://mixgraph.io/learn/dj-set-planning-guide">Mixgraph set planning</a>; <a href="https://www.digitaldjtips.com/how-to-change-tempo-dj-sets/">Digital DJ Tips: tempo</a>; <a href="https://djtechtools.com/2010/07/25/the-time-line-of-a-dance-floor/">DJTechTools: time line of a dance floor</a></li>
+<li><a href="https://apps.apple.com/us/app/rekwest-song-requests/id6468363286">Rekwest</a>, <a href="https://apps.apple.com/us/app/vibequeue/id6759801098">VibeQueue</a>, <a href="https://apps.apple.com/us/app/jamvote/id6756601136">JamVote</a>, <a href="https://apps.apple.com/us/app/-/id6757018633">Jukebox</a>, <a href="https://apps.apple.com/us/app/tell-the-dj/id1594097997">Tell the DJ</a>, <a href="https://www.producthunt.com/posts/thank-you-dj">Thank You DJ</a></li>
+</ul>
+<p class="foot">Semitone figure is from equal temperament (2^(1/12) ≈ 1.0595, so about 6% tempo per semitone). Tempo curve values are a starting template, not a rule.</p>
+</div>
+</section>
+
+<script>
+{
+const s=document.getElementById('cs');
+const pts=[[21,108],[22,114],[23,120],[23.5,124],[24,127],[25.5,127],[26,124],[26.5,122]];
+const hue=n=>`hsl(${(n-1)*30} 85% 62%)`;
+const tracks=[[21.1,107,8],[21.3,109,8],[21.55,110,9],[21.8,112,9],[22.05,114,10],[22.3,115,10],[22.6,117,11],[22.85,119,11],[23.1,121,12],[23.35,123,12],[23.6,125,1],[23.85,126,1],[24.1,127,2],[24.35,127,2],[24.6,128,3],[24.85,127,3],[25.1,127,4],[25.35,128,4],[25.65,126,5],[25.9,125,5],[26.15,123,6],[26.4,122,6]];
+const bpmAt=h=>{for(let i=1;i<pts.length;i++){if(h<=pts[i][0]){const[a,b]=[pts[i-1],pts[i]];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0])}}return pts.at(-1)[1]};
+const draw=()=>{
+const W=s.clientWidth,H=s.clientHeight,L=48,R=20,T=20,B=40,narrow=W<520;
+const x=h=>L+(h-21)/(26.5-21)*(W-L-R),y=b=>T+(138-b)/(138-102)*(H-T-B);
+let o='';
+for(let b=105;b<=135;b+=5)o+=`<line x1="${L}" x2="${W-R}" y1="${y(b)}" y2="${y(b)}" stroke="#3d2530"/><text x="${L-8}" y="${y(b)+5}" text-anchor="end" fill="#c9b5bc" font-size="13">${b}</text>`;
+for(let h=21;h<=26;h+=narrow?2:1){const lab=String(h%24).padStart(2,'0')+':00';o+=`<text x="${x(h)}" y="${H-12}" text-anchor="middle" fill="#c9b5bc" font-size="13">${lab}</text>`}
+const step=[];for(let h=21;h<=26.5;h+=0.05)step.push(h);
+const up=step.map(h=>`${x(h)},${y(bpmAt(h)+3)}`),dn=step.slice().reverse().map(h=>`${x(h)},${y(bpmAt(h)-3)}`);
+o+=`<polygon points="${up.concat(dn).join(' ')}" fill="#ff5d6c" opacity=".16"/>`;
+o+=`<polyline points="${step.map(h=>`${x(h)},${y(bpmAt(h))}`).join(' ')}" fill="none" stroke="#ff5d6c" stroke-width="3"/>`;
+o+=tracks.map(t=>`<circle cx="${x(t[0])}" cy="${y(t[1])}" r="${narrow?4:6}" fill="${hue(t[2])}" stroke="#170a0f" stroke-width="2"/>`).join('');
+const lab=[[21.6,'Warm up 108–115'],[23.2,'Build'],[24.7,'Peak plateau 127'],[26.05,'Ease out']];
+o+=lab.map(([h,t])=>narrow&&t.length>10?'':`<text x="${x(h)}" y="${y(bpmAt(h)+9)}" text-anchor="middle" fill="#f6eef0" font-size="14" font-weight="600">${t}</text>`).join('');
+o+=`<text x="${L}" y="${T-4}" fill="#c9b5bc" font-size="13">BPM</text>`;
+s.innerHTML=o};
+const ro=new ResizeObserver(draw);ro.observe(s);
+const g=document.getElementById('qrg');let seed=7,q='';
+const finder=(a,b)=>`<rect x="${a}" y="${b}" width="7" height="7"/><rect x="${a+1}" y="${b+1}" width="5" height="5" fill="#fff"/><rect x="${a+2}" y="${b+2}" width="3" height="3"/>`;
+for(let r=0;r<21;r++)for(let c=0;c<21;c++){seed=seed*16807%2147483647;const inF=(r<8&&c<8)||(r<8&&c>12)||(r>12&&c<8);if(!inF&&seed%2)q+=`<rect x="${c}" y="${r}" width="1" height="1"/>`}
+g.innerHTML=q+finder(0,0)+finder(14,0)+finder(0,14);
+}
+</script>
+</body>
+</html>
