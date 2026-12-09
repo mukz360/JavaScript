@@ -108,9 +108,9 @@ figure{margin:0}
 
 <section class="band" id="arch" style="background:#1d0d14">
 <div class="wrap">
-<h2>Architecture: the cloud hub handles the crowd, the laptop bridge handles Rekordbox</h2>
+<h2>Architecture: everything runs on your Mac; phones join over home Wi‑Fi</h2>
 <figure class="diag">
-<svg viewBox="0 0 1000 420" role="img" aria-label="Phones and the big screen talk to a cloud hub over websockets; a bridge on the DJ laptop reads Rekordbox and pushes the library and now playing to the hub; an MCP server wraps the bridge for Claude">
+<svg viewBox="0 0 1000 420" role="img" aria-label="Phones and the big screen talk to a hub on the Mac over home Wi-Fi; a bridge on the DJ laptop reads Rekordbox and pushes the library and now playing to the hub; an MCP server wraps the bridge for Claude">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
 <g fill="none" stroke="currentColor" stroke-width="1.6">
 <rect x="20" y="40" width="190" height="90" rx="12"/>
@@ -130,7 +130,7 @@ figure{margin:0}
 <g fill="currentColor" font-size="15" text-anchor="middle">
 <text x="115" y="80" font-weight="800">Guest phones</text><text x="115" y="104" font-size="13">vote, search, chat</text>
 <text x="115" y="310" font-weight="800">Big screen</text><text x="115" y="334" font-size="13">QR, up next, votes, chat</text>
-<text x="500" y="180" font-weight="800">Cloud hub</text><text x="500" y="205" font-size="13">Node + WebSockets</text><text x="500" y="226" font-size="13">votes, chat, queue state</text><text x="500" y="247" font-size="13">selection engine</text>
+<text x="500" y="180" font-weight="800">Hub (on the Mac)</text><text x="500" y="205" font-size="13">Node + WebSockets</text><text x="500" y="226" font-size="13">votes, chat, queue state</text><text x="500" y="247" font-size="13">selection engine</text>
 <text x="870" y="78" font-weight="800">Bridge service</text><text x="870" y="100" font-size="13">library snapshot</text><text x="870" y="120" font-size="13">now playing detector</text>
 <text x="870" y="222" font-weight="800">MCP server</text><text x="870" y="244" font-size="13">tools for Claude</text>
 <text x="870" y="335" font-weight="800">Rekordbox 7</text><text x="870" y="358" font-size="13">master.db, Pro DJ Link</text>
@@ -141,7 +141,7 @@ figure{margin:0}
 <text x="686" y="258" font-size="13">read queue, lock next</text>
 </g>
 </svg>
-<figcaption class="cap">The bridge makes an <em>outbound</em> connection to the hub, so no ports need opening on venue Wi‑Fi and guests on 4G/5G can still vote. MCP is deliberately not in the real time path: it is a protocol for an AI assistant to call tools, which is ideal for "plan my set" or "why was this chosen?", but the live queue should run without it.</figcaption>
+<figcaption class="cap">For a home setup the hub, bridge and MCP server all run on your Mac, so it costs nothing, nothing is public, and latency is tiny. The big screen is a browser on your TV (AirPlay or HDMI as a second display). The same code can move to a cloud host later if you ever want friends on mobile data. MCP is deliberately not in the real time path: it is a protocol for an AI assistant to call tools, which is ideal for "plan my set" or "why was this chosen?", but the live queue should run without it.</figcaption>
 </figure>
 <div class="grid2" style="margin-top:28px">
 <div class="card"><h3>Why not do it all through MCP?</h3><p>An MCP server only does something when an AI client calls it. Your live queue needs to update every few seconds whether or not Claude is open. So the dependable piece is a plain bridge service; the MCP server is a thin wrapper exposing the same functions (library search, now playing, current votes, suggest next, set tempo curve) so you can ask Claude things like "build me a 2 hour warm up from my house crate that ends at 124 BPM".</p></div>
@@ -205,7 +205,7 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 <div class="card" style="margin-top:20px">
 <h3>The bridge track trick</h3>
 <p>If the crowd's favourite is not compatible yet, the engine searches the library for one track that connects current → bridge → favourite within tempo limits. The big screen then shows <em>"Mr Brightside: 2 tracks away"</em>. Votes are respected, the mix stays clean, and guests can see their pick coming.</p>
-<p style="margin:0">Fair voting: each phone gets 3 votes, regaining one every 10 minutes, one vote per track. This stops a single table flooding the queue.</p>
+<p style="margin:0">Fair voting: each phone gets 3 votes, regaining one every 10 minutes, one vote per track. For a home party of 5 to 20 friends the defaults drop to 2 votes regaining every 5 minutes, so everyone gets heard.</p>
 </div>
 </div>
 </div>
@@ -245,7 +245,7 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 <ul>
 <li>You pick 2 to 8 genres for tonight from: House, Deep House, Tech House, Techno, DnB, Latino, Groove House, Disco (editable list).</li>
 <li>Each phone holds one genre vote and can move it any time. Live percentages show on the screen.</li>
-<li>To stop it flickering, the console marks a genre <span class="tag g">Ready to switch</span> only when it has led by 10+ points for 5 minutes, and at least 20 minutes have passed since the last switch. All three numbers are settings.</li>
+<li>To stop it flickering, the console marks a genre <span class="tag g">Ready to switch</span> only when it has led by 10+ points for 5 minutes, and at least 20 minutes have passed since the last switch. All three numbers are settings; for a small group at home, 2 minutes and 10 minutes feel more responsive.</li>
 <li>You tap <b>Switch to Tech House</b>. The screen announces "Tech House next", the active genre changes (narrowing track votes if Follow is on), and optionally genre votes reset for a new round.</li>
 </ul>
 <div class="card" style="margin-top:12px">
@@ -255,7 +255,7 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 <div class="bar"><div>DnB<i class="dim" style="width:41%"></i></div><b>17%</b></div>
 <div class="bar"><div>Disco<i class="dim" style="width:24%"></i></div><b>10%</b></div>
 <div class="bar"><div>Latino<i class="dim" style="width:17%"></i></div><b>7%</b></div>
-<p style="margin:10px 0 0;color:var(--dim);font-size:14px">Lead held 6 min · last switch 34 min ago · 112 phones voting (sample figures)</p>
+<p style="margin:10px 0 0;color:var(--dim);font-size:14px">Lead held 6 min · last switch 34 min ago · 14 phones voting (sample figures)</p>
 </div>
 <h3 style="margin-top:20px">A genre switch also moves the tempo target</h3>
 <div class="scroll"><table>
@@ -278,34 +278,31 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 
 <section class="band" id="spotify" style="background:#1d0d14">
 <div class="wrap">
-<h2>Spotify can power guest search and requests, but not the music you play at a gig</h2>
-<p class="lede">Yes, there is an API, and it is useful here: guests can search all of Spotify to request songs, and you can turn your own Spotify playlists into votable pools. What you cannot do is play Spotify tracks to a crowd. Spotify's own DJ integration page says public performance, "including playing mixes in clubs, venues, events, or livestreams", is not permitted. So every Spotify pick has to be matched to a track you own or stream from a DJ licensed service.</p>
+<h2>Spotify becomes a full music source: guests pick from it and you play it straight from Rekordbox</h2>
+<p class="lede">You already stream Spotify in Rekordbox through the FLX4, and this is a private home setup for friends, which fits Spotify's personal, non‑commercial terms. So Spotify tracks can go straight into the voted queue. The one thing Spotify's API no longer gives is BPM and key, so the plan gets those from Rekordbox's own analysis wherever it can.</p>
 <div class="grid2">
 <div>
-<h3>What Spotify allows</h3>
+<h3>What the Spotify API gives the app</h3>
 <div class="scroll"><table class="stack">
-<thead><tr><th>Use</th><th>Allowed?</th><th>Detail</th></tr></thead>
+<thead><tr><th>Use</th><th>Status</th><th>Detail</th></tr></thead>
 <tbody>
-<tr><td>Guests search Spotify's catalogue to request</td><td><span class="tag g">Yes</span></td><td>Web API search with the app's own credentials; guests do not log in</td></tr>
-<tr><td>Import your Spotify playlists as pools</td><td><span class="tag g">Yes</span></td><td>You log in once. New developer apps reportedly need the owner on Premium and allow 5 logged in users, which is plenty for one DJ</td></tr>
-<tr><td>BPM and key from Spotify</td><td><span class="tag r">No</span></td><td>Audio features were removed for new apps in November 2024</td></tr>
-<tr><td>Spotify in Rekordbox at home</td><td><span class="tag y">Paid</span></td><td>Since Sept 2025, needs Spotify Premium plus Rekordbox Professional or Cloud Option (the FLX4 unlock does not cover it); online only</td></tr>
-<tr><td>Spotify at a gig, club, event or livestream</td><td><span class="tag r">No</span></td><td>Personal, non‑commercial use only under Spotify's terms</td></tr>
-<tr><td>Charging for the app or paid requests</td><td><span class="tag y">Restricted</span></td><td>Spotify's developer policy limits commercial use; keep it as your own free tool</td></tr>
+<tr><td>Friends search all of Spotify</td><td><span class="tag g">Yes</span></td><td>Web API search with the app's own credentials; friends do not log in</td></tr>
+<tr><td>Your Spotify playlists as pools</td><td><span class="tag g">Yes</span></td><td>You log in once. New developer apps reportedly need the owner on Premium and allow 5 logged in users; you are the only one needed</td></tr>
+<tr><td>Play the pick</td><td><span class="tag g">Yes</span></td><td>You load it from Spotify inside Rekordbox as you do now; online only, and Spotify limits how many of its tracks you can select at once (four, per its DJ page)</td></tr>
+<tr><td>BPM and key</td><td><span class="tag y">Not from Spotify</span></td><td>Audio features were removed for new apps in November 2024; see the three sources on the right</td></tr>
 </tbody></table></div>
+<p class="cap">Private use with friends at home is personal use as I read Spotify's DJ terms, which only rule out clubs, venues, events and livestreams. If this ever moves to a paid or public night, that changes.</p>
 </div>
 <div>
-<h3>How it fits the app</h3>
+<h3>Where BPM and key come from, best first</h3>
 <ol>
-<li><b>Guest searches</b> on the phone page. Each result gets a badge: <span class="tag g">In DJ's library</span> or <span class="tag y">Request</span>.</li>
-<li><b>Matching:</b> by ISRC (the industry track code Spotify returns) where your files carry it, otherwise by artist and title with a fuzzy match you confirm once.</li>
-<li><b>Library matches</b> join the normal voted queue, with full key and tempo logic from your Rekordbox analysis.</li>
-<li><b>Everything else</b> goes to a separate <b>Requests lane</b> on your console, with vote counts. BPM and key come from a free lookup (GetSongBPM) marked "estimated", or show "unknown".</li>
-<li>If you want a request, get it from a licensed source: buy it (Beatport, Bandcamp, iTunes) or stream via Beatport Streaming in Rekordbox, after checking that service's terms for gigs. Once Rekordbox analyses it, it joins the engine.</li>
+<li><b>Rekordbox's own analysis.</b> Spotify tracks you have analysed or added to Rekordbox playlists should carry BPM and key in its database. Phase 0 tests whether pyrekordbox can read those streaming entries; if yes, most of your favourites get exact values.</li>
+<li><b>Matching your local files.</b> Where a Spotify pick is also a file you own, match by ISRC (the industry track code Spotify returns) or by artist and title, and use that analysis.</li>
+<li><b>Free lookup</b> (GetSongBPM) for the rest, marked <span class="tag y">estimated</span>. The engine trusts estimates less: it allows them in the queue but scores key fit at half weight, and asks you to confirm before locking one as "up next". Once you load it and Rekordbox analyses it, the real values replace the estimate.</li>
 </ol>
 <div class="card">
-<h3>New pool sources</h3>
-<p style="margin:0">The pool now draws from four sources: Rekordbox playlists, Rekordbox genres, <b>your Spotify playlists</b>, and <b>open Spotify search</b>. The four combine modes still apply to the first three. Open search is a separate switch ("Allow open requests") and only ever feeds the Requests lane, so it never pushes an unknown track into the auto queue.</p>
+<h3>Pool sources now</h3>
+<p style="margin:0">Rekordbox playlists, Rekordbox genres, <b>your Spotify playlists</b>, and <b>open Spotify search</b>. The four combine modes apply across all of them, so "Both must match" can mean "my Spotify 'House bangers' playlist, but only tracks tagged Tech House". Open search has its own switch if you want friends limited to your playlists.</p>
 </div>
 </div>
 </div>
@@ -330,7 +327,7 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 </div>
 </div>
 <div style="display:grid;gap:12px;align-content:start">
-<div class="sbox" style="display:flex;gap:12px;align-items:center"><svg class="qr" viewBox="0 0 21 21" aria-label="QR code placeholder"><g fill="#111" id="qrg"></g></svg><div><b>Scan to vote</b><br><span style="color:var(--dim)">crowd.dj/tonight</span></div></div>
+<div class="sbox" style="display:flex;gap:12px;align-items:center"><svg class="qr" viewBox="0 0 21 21" aria-label="QR code placeholder"><g fill="#111" id="qrg"></g></svg><div><b>Scan to vote</b><br><span style="color:var(--dim)">join Wi‑Fi, then scan</span></div></div>
 <div class="sbox"><h4>Genre vote · now: House</h4>
 <div class="bar"><div>Tech House<i style="width:100%"></i></div><b>41%</b></div>
 <div class="bar"><div>House<i class="dim" style="width:61%"></i></div><b>25%</b></div>
@@ -346,7 +343,7 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 <div>
 <h3>Guest phone page (no app, no login)</h3>
 <div class="phone">
-<b>Tonight at The Venue</b><br><span style="color:var(--dim)">Playing House · your genre vote: Tech House<br>You have 2 of 3 track votes · next in 6 min</span>
+<b>Friday at yours</b><br><span style="color:var(--dim)">Playing House · your genre vote: Tech House<br>You have 2 of 3 track votes · next in 6 min</span>
 <div class="row"><span>Track One<br><span class="tag g">Up soon</span></span><button class="vbtn off">Voted</button></div>
 <div class="row"><span>Track Two<br><span class="tag g">Up soon</span></span><button class="vbtn">Vote</button></div>
 <div class="row"><span>Track Three<br><span class="tag y">2 tracks away</span></span><button class="vbtn">Vote</button></div>
@@ -389,11 +386,12 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 <thead><tr><th>Part</th><th>Choice</th><th>Why</th></tr></thead>
 <tbody>
 <tr><td>Hub server</td><td>Node.js, Fastify, Socket.IO, SQLite</td><td>Real time rooms out of the box; one small VM handles a few hundred phones</td></tr>
-<tr><td>Front ends</td><td>Plain HTML/JS or Svelte, three routes: <code>/screen</code>, <code>/vote</code>, <code>/dj</code></td><td>Phones load in under a second on poor club signal</td></tr>
+<tr><td>Front ends</td><td>Plain HTML/JS or Svelte, three routes: <code>/screen</code>, <code>/vote</code>, <code>/dj</code></td><td>Light pages that load instantly on home Wi‑Fi</td></tr>
 <tr><td>Bridge</td><td>Python, pyrekordbox, websocket client</td><td>pyrekordbox is the most mature Rekordbox reader</td></tr>
 <tr><td>Now playing (CDJs)</td><td>prolink-connect (Node) or Beat Link Trigger</td><td>Proven Pro DJ Link readers</td></tr>
 <tr><td>MCP server</td><td>Python FastMCP, forked from rekordbox-mcp</td><td>Same language as bridge, reuse its library tools</td></tr>
-<tr><td>Hosting</td><td>Fly.io, Railway or Render, about £5 to £10 a month</td><td>Custom domain for a short QR URL; HTTPS needed for phones</td></tr>
+<tr><td>Hosting</td><td>Local on your Mac (free); one launcher starts hub, bridge and MCP</td><td>Big screen shows two QR codes: join Wi‑Fi, then open the vote page by the Mac's local address</td></tr>
+<tr><td>Spotify</td><td>Spotify Web API (search, your playlists), GetSongBPM for estimates</td><td>Search and playlists work in development mode for a personal app</td></tr>
 <tr><td>QR</td><td>Generated in browser, encodes event URL</td><td>Rotate per event to stop remote spam</td></tr>
 </tbody></table></div>
 <h3 style="margin-top:24px">Proposed MCP tools</h3>
@@ -407,10 +405,10 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <section class="band" id="roadmap" style="background:#1d0d14">
 <div class="wrap">
 <h2>Roadmap: prove the Rekordbox link first, because everything else is standard web work</h2>
-<div class="phase"><div class="t">Phase 0<br>1 weekend</div><div><b>Spike on your own laptop.</b> Read your Rekordbox 7 library with pyrekordbox; confirm BPM and key come out; test whether now playing can be detected on your hardware (controller vs CDJs). This decides the bridge design.</div></div>
+<div class="phase"><div class="t">Phase 0<br>1 weekend</div><div><b>Spike on your own laptop.</b> Read your Rekordbox 7 library with pyrekordbox; confirm BPM and key come out; check whether analysed Spotify tracks show up in the database with BPM and key; test now playing detection with the FLX4 on your Mac. This decides the bridge design.</div></div>
 <div class="phase"><div class="t">Phase 1<br>1–2 weeks</div><div><b>MVP night.</b> Hub, phone vote page, big screen, chat with moderation, genre vote with indicator, pool controls (playlists, genres, combine mode). Library from XML or bridge snapshot. DJ marks now playing by tap. Simple ranking by votes plus key/BPM filter.</div></div>
 <div class="phase"><div class="t">Phase 2<br>1 week</div><div><b>Automatic now playing</b> via history polling plus FLX4 MIDI deck detection on your Mac, with tap as fallback.</div></div>
-<div class="phase"><div class="t">Phase 2b<br>1 week</div><div><b>Spotify requests:</b> developer app, guest search, import your Spotify playlists, library matching, Requests lane with estimated BPM/key.</div></div>
+<div class="phase"><div class="t">Phase 2b<br>1 week</div><div><b>Spotify source:</b> developer app, friend search, import your Spotify playlists, read Rekordbox analysis for Spotify tracks, file matching, estimated BPM/key with lower trust.</div></div>
 <div class="phase"><div class="t">Phase 3<br>1–2 weeks</div><div><b>Full engine:</b> tempo curve, effective key with pitch, bridge track search, vote decay and fairness, DJ console sliders.</div></div>
 <div class="phase"><div class="t">Phase 4<br>1 week</div><div><b>MCP layer</b> for Claude: set planning, explanations, post night report (most voted, peak engagement time).</div></div>
 <div class="phase" style="border:0"><div class="t">Phase 5<br>ongoing</div><div><b>Polish:</b> themes per event, offline local mode on a travel router, analytics dashboard.</div></div>
@@ -423,17 +421,17 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <div class="scroll"><table class="stack">
 <thead><tr><th>Risk</th><th>Likelihood</th><th>Mitigation</th></tr></thead>
 <tbody>
-<tr><td>Rekordbox update breaks database reading</td><td><span class="tag y">Medium</span></td><td>Read only; XML fallback; pin Rekordbox version for gigs</td></tr>
+<tr><td>Rekordbox update breaks database reading</td><td><span class="tag y">Medium</span></td><td>Read only; XML fallback; hold off Rekordbox updates before a party</td></tr>
 <tr><td>Now playing not detectable on a DDJ controller</td><td><span class="tag y">Medium</span></td><td>Manual tap, or the commercial Now Playing app as a source</td></tr>
-<tr><td>Venue Wi‑Fi poor</td><td><span class="tag y">Medium</span></td><td>Cloud hosted so guests use mobile data; tiny page weight</td></tr>
-<tr><td>Offensive chat on a public screen</td><td><span class="tag r">High</span></td><td>Word filter, 2 second screen delay, DJ hide/mute, rate limits</td></tr>
-<tr><td>Vote brigading by one group</td><td><span class="tag y">Medium</span></td><td>Vote tokens per device, decay, DJ override</td></tr>
+<tr><td>Home internet drops (Spotify is online only)</td><td><span class="tag y">Low</span></td><td>Local files keep working; queue greys out Spotify tracks while offline</td></tr>
+<tr><td>Rude chat on the TV</td><td><span class="tag y">Medium (friends)</span></td><td>Word filter, 2 second screen delay, DJ hide/mute, rate limits</td></tr>
+<tr><td>One friend spamming votes</td><td><span class="tag y">Medium</span></td><td>Vote tokens per device, decay, DJ override</td></tr>
 <tr><td>Spotify changes or tightens its API (it did in 2024 and 2026)</td><td><span class="tag y">Medium</span></td><td>Spotify only feeds search and requests; the core queue runs on your Rekordbox library without it</td></tr>
-<tr><td>Playing a Spotify stream at a gig by mistake</td><td><span class="tag r">High impact</span></td><td>App never sends Spotify tracks to the auto queue; console labels source on every track</td></tr>
+<tr><td>Estimated BPM/key wrong for a Spotify pick</td><td><span class="tag y">Medium</span></td><td>Estimates scored at lower trust; you confirm before it locks; real values replace them once analysed</td></tr>
 <tr><td>Bad key tags make a clash</td><td><span class="tag y">Medium</span></td><td>DJ confirms; Camelot is a guide, not a guarantee, so the DJ still listens</td></tr>
 <tr><td>Data protection (UK GDPR)</td><td><span class="tag g">Low</span></td><td>Nicknames only, no accounts, chat deleted after the event, short privacy note on the vote page</td></tr>
 </tbody></table></div>
-<p class="cap">Music licensing is unaffected: the venue's PPL PRS licence covers playing the music, and the app only shows titles. Consumer streaming services such as Spotify do not licence DJ public performance, which is one reason to keep the catalogue in your own Rekordbox library.</p>
+<p class="cap">Licensing: a private party at home for friends is personal use. If you later took this to a public or paid event, the venue licence and Spotify's no public performance rule would come into play.</p>
 </div>
 </section>
 
@@ -447,9 +445,10 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <li><strong>Laptop:</strong> <span class="tag g">Answered</span> Mac, so MIDI deck detection is in.</li>
 <li><strong>Genre sorting:</strong> playlist folder per genre (recommended) or tag mapping?</li>
 <li><strong>Set length:</strong> <span class="tag g">Answered</span> 2 to 3 hours; curve rescales.</li>
-<li><strong>Spotify scope:</strong> your Spotify playlists only, or open search too (Requests lane)?</li>
-<li><strong>Where requested tracks come from:</strong> buy files, or a Beatport Streaming subscription?</li>
-<li><strong>Hosting:</strong> cloud with a short domain (recommended), or local only on venue Wi‑Fi?</li>
+<li><strong>Spotify:</strong> <span class="tag g">Answered</span> works in your Rekordbox via the FLX4; home use only.</li>
+<li><strong>Hosting:</strong> <span class="tag g">Answered</span> local on your Mac.</li>
+<li><strong>Open Spotify search</strong> for friends, or only your Spotify playlists?</li>
+<li><strong>Big screen:</strong> TV via AirPlay, HDMI, or a smart TV browser?</li>
 </ol>
 </div>
 <div class="card">
