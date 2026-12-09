@@ -95,14 +95,14 @@ figure{margin:0}
 </header>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#curve">Tempo curve</a><a href="#arch">Architecture</a><a href="#rekordbox">Rekordbox link</a><a href="#engine">Selection engine</a><a href="#control">Pools and genre vote</a><a href="#screens">Screens</a><a href="#market">Existing apps</a><a href="#stack">Tech stack</a><a href="#roadmap">Roadmap</a><a href="#risks">Risks</a><a href="#decide">Your decisions</a><a href="#sources">Sources</a>
+<a href="#curve">Tempo curve</a><a href="#arch">Architecture</a><a href="#rekordbox">Rekordbox link</a><a href="#engine">Selection engine</a><a href="#control">Pools and genre vote</a><a href="#spotify">Spotify</a><a href="#screens">Screens</a><a href="#market">Existing apps</a><a href="#stack">Tech stack</a><a href="#roadmap">Roadmap</a><a href="#risks">Risks</a><a href="#decide">Your decisions</a><a href="#sources">Sources</a>
 </nav>
 
 <section class="band" id="curve">
 <div class="wrap">
-<h2>The night climbs about 20 BPM over five hours, never more than a few BPM per mix</h2>
-<div class="fig" id="curveFig"><svg id="cs" role="img" aria-label="Target tempo rises from 108 BPM at 21:00 to a 127 BPM plateau from midnight, easing to 122 for the last track, with example tracks dotted along it coloured by key"></svg></div>
-<p class="cap">Example 21:00 to 02:00 house/commercial night. The shaded band is the tolerance the engine accepts (±3 BPM around target). Dots are sample tracks, coloured by Camelot key number. Every value here is configurable per event and genre; the shape (warm up below peak, climb gradually, hold the plateau, ease out) is the part taken from DJ practice.</p>
+<h2>A three hour set climbs about 14 BPM, never more than a few BPM per mix</h2>
+<div class="fig" id="curveFig"><svg id="cs" role="img" aria-label="Target tempo rises from 112 BPM at 21:00 to a 126 BPM peak from 23:00, easing to 124 for the last tracks, with example tracks dotted along it coloured by key"></svg></div>
+<p class="cap">Example three hour house set, 21:00 to 00:00: warm up from 112, build, peak around 126 from 23:00, small ease for the last couple of tracks. For a two hour set the same shape is compressed: set length is one setting on the DJ console and the curve rescales. The shaded band is the tolerance the engine accepts (±3 BPM around target). Dots are sample tracks, coloured by Camelot key number. Every value here is configurable per event and genre; the shape (warm up below peak, climb gradually, hold the plateau, ease out) is the part taken from DJ practice.</p>
 </div>
 </section>
 
@@ -161,11 +161,11 @@ figure{margin:0}
 <tr><td>Rekordbox XML export</td><td>Same library data</td><td>Manual</td><td>Any version</td><td><span class="tag y">Fallback</span></td></tr>
 <tr><td>Pro DJ Link (beat-link / prolink-connect)</td><td>Track on each deck, BPM, pitch, which deck is on air</td><td>Real time</td><td>Network players (CDJ/XDJ) on a LAN. The FLX4 is USB only, so not for you</td><td><span class="tag r">Not on FLX4</span></td></tr>
 <tr><td>Polling the history table</td><td>Tracks after they are logged</td><td>Delayed (one older tool logged after ~1 min)</td><td>Controller setups like the FLX4; reading while Rekordbox runs needs testing</td><td><span class="tag y">Main FLX4 route, test in phase 0</span></td></tr>
-<tr><td>Listening to the FLX4's MIDI messages</td><td>Which deck has play pressed and where the crossfader and channel faders sit, so which deck is live. Not the track name</td><td>Real time</td><td>macOS lets a second app read the same MIDI port; Windows often does not</td><td><span class="tag y">Optional booster</span></td></tr>
+<tr><td>Listening to the FLX4's MIDI messages</td><td>Which deck has play pressed and where the crossfader and channel faders sit, so which deck is live. Not the track name</td><td>Real time</td><td>macOS lets a second app read the same MIDI port, and you are on a Mac</td><td><span class="tag g">Use, pairs with history</span></td></tr>
 <tr><td>Commercial "Now Playing" app</td><td>Now playing feed incl. DDJ controllers</td><td>Real time</td><td>Rekordbox, Serato, others</td><td><span class="tag y">Buy if DIY fails</span></td></tr>
 <tr><td>DJ taps "playing" on the DJ console</td><td>Whatever the DJ confirms</td><td>Instant</td><td>Anything</td><td><span class="tag g">Always keep</span></td></tr>
 </tbody></table></div>
-<div class="card" style="margin-top:20px"><h3>Your setup: DDJ-FLX4 with Rekordbox</h3><p style="margin:0">Plugging in the FLX4 unlocks Performance mode features through Pioneer's Hardware Unlock. Pioneer calls it Core plan equivalent; community users report only part of Core unlocks and the app still shows "Free". Neither matters here: the bridge only <em>reads</em> the library (playlists, genre tags, BPM, key), which works on any plan. For now playing, the plan is: history table polling, plus MIDI deck detection if you are on a Mac, with the tap button always there. If polling proves too slow, the commercial Now Playing app lists DDJ controller support.</p></div>
+<div class="card" style="margin-top:20px"><h3>Your setup: DDJ-FLX4 with Rekordbox</h3><p style="margin:0">Plugging in the FLX4 unlocks Performance mode features through Pioneer's Hardware Unlock. Pioneer calls it Core plan equivalent; community users report only part of Core unlocks and the app still shows "Free". Neither matters here: the bridge only <em>reads</em> the library (playlists, genre tags, BPM, key), which works on any plan. For now playing, the plan is: history table polling, plus MIDI deck detection (you are on a Mac, so this works) to know which deck is live the moment you mix, with the tap button always there. If polling proves too slow, the commercial Now Playing app lists DDJ controller support.</p></div>
 <p class="cap" style="margin-top:12px">Note: Rekordbox does not store an "energy" rating. If you use Mixed In Key, its energy level is usually written into the comment tag, which the bridge can parse. Otherwise energy is optional in the engine.</p>
 </div>
 </section>
@@ -276,6 +276,42 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 </div>
 </section>
 
+<section class="band" id="spotify" style="background:#1d0d14">
+<div class="wrap">
+<h2>Spotify can power guest search and requests, but not the music you play at a gig</h2>
+<p class="lede">Yes, there is an API, and it is useful here: guests can search all of Spotify to request songs, and you can turn your own Spotify playlists into votable pools. What you cannot do is play Spotify tracks to a crowd. Spotify's own DJ integration page says public performance, "including playing mixes in clubs, venues, events, or livestreams", is not permitted. So every Spotify pick has to be matched to a track you own or stream from a DJ licensed service.</p>
+<div class="grid2">
+<div>
+<h3>What Spotify allows</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Use</th><th>Allowed?</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td>Guests search Spotify's catalogue to request</td><td><span class="tag g">Yes</span></td><td>Web API search with the app's own credentials; guests do not log in</td></tr>
+<tr><td>Import your Spotify playlists as pools</td><td><span class="tag g">Yes</span></td><td>You log in once. New developer apps reportedly need the owner on Premium and allow 5 logged in users, which is plenty for one DJ</td></tr>
+<tr><td>BPM and key from Spotify</td><td><span class="tag r">No</span></td><td>Audio features were removed for new apps in November 2024</td></tr>
+<tr><td>Spotify in Rekordbox at home</td><td><span class="tag y">Paid</span></td><td>Since Sept 2025, needs Spotify Premium plus Rekordbox Professional or Cloud Option (the FLX4 unlock does not cover it); online only</td></tr>
+<tr><td>Spotify at a gig, club, event or livestream</td><td><span class="tag r">No</span></td><td>Personal, non‑commercial use only under Spotify's terms</td></tr>
+<tr><td>Charging for the app or paid requests</td><td><span class="tag y">Restricted</span></td><td>Spotify's developer policy limits commercial use; keep it as your own free tool</td></tr>
+</tbody></table></div>
+</div>
+<div>
+<h3>How it fits the app</h3>
+<ol>
+<li><b>Guest searches</b> on the phone page. Each result gets a badge: <span class="tag g">In DJ's library</span> or <span class="tag y">Request</span>.</li>
+<li><b>Matching:</b> by ISRC (the industry track code Spotify returns) where your files carry it, otherwise by artist and title with a fuzzy match you confirm once.</li>
+<li><b>Library matches</b> join the normal voted queue, with full key and tempo logic from your Rekordbox analysis.</li>
+<li><b>Everything else</b> goes to a separate <b>Requests lane</b> on your console, with vote counts. BPM and key come from a free lookup (GetSongBPM) marked "estimated", or show "unknown".</li>
+<li>If you want a request, get it from a licensed source: buy it (Beatport, Bandcamp, iTunes) or stream via Beatport Streaming in Rekordbox, after checking that service's terms for gigs. Once Rekordbox analyses it, it joins the engine.</li>
+</ol>
+<div class="card">
+<h3>New pool sources</h3>
+<p style="margin:0">The pool now draws from four sources: Rekordbox playlists, Rekordbox genres, <b>your Spotify playlists</b>, and <b>open Spotify search</b>. The four combine modes still apply to the first three. Open search is a separate switch ("Allow open requests") and only ever feeds the Requests lane, so it never pushes an unknown track into the auto queue.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+
 <section class="band" id="screens">
 <div class="wrap">
 <h2>Screens: one big display, one phone page, one DJ console</h2>
@@ -373,7 +409,8 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <h2>Roadmap: prove the Rekordbox link first, because everything else is standard web work</h2>
 <div class="phase"><div class="t">Phase 0<br>1 weekend</div><div><b>Spike on your own laptop.</b> Read your Rekordbox 7 library with pyrekordbox; confirm BPM and key come out; test whether now playing can be detected on your hardware (controller vs CDJs). This decides the bridge design.</div></div>
 <div class="phase"><div class="t">Phase 1<br>1–2 weeks</div><div><b>MVP night.</b> Hub, phone vote page, big screen, chat with moderation, genre vote with indicator, pool controls (playlists, genres, combine mode). Library from XML or bridge snapshot. DJ marks now playing by tap. Simple ranking by votes plus key/BPM filter.</div></div>
-<div class="phase"><div class="t">Phase 2<br>1 week</div><div><b>Automatic now playing</b> via Pro DJ Link or history polling, with tap as fallback.</div></div>
+<div class="phase"><div class="t">Phase 2<br>1 week</div><div><b>Automatic now playing</b> via history polling plus FLX4 MIDI deck detection on your Mac, with tap as fallback.</div></div>
+<div class="phase"><div class="t">Phase 2b<br>1 week</div><div><b>Spotify requests:</b> developer app, guest search, import your Spotify playlists, library matching, Requests lane with estimated BPM/key.</div></div>
 <div class="phase"><div class="t">Phase 3<br>1–2 weeks</div><div><b>Full engine:</b> tempo curve, effective key with pitch, bridge track search, vote decay and fairness, DJ console sliders.</div></div>
 <div class="phase"><div class="t">Phase 4<br>1 week</div><div><b>MCP layer</b> for Claude: set planning, explanations, post night report (most voted, peak engagement time).</div></div>
 <div class="phase" style="border:0"><div class="t">Phase 5<br>ongoing</div><div><b>Polish:</b> themes per event, offline local mode on a travel router, analytics dashboard.</div></div>
@@ -391,6 +428,8 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <tr><td>Venue Wi‑Fi poor</td><td><span class="tag y">Medium</span></td><td>Cloud hosted so guests use mobile data; tiny page weight</td></tr>
 <tr><td>Offensive chat on a public screen</td><td><span class="tag r">High</span></td><td>Word filter, 2 second screen delay, DJ hide/mute, rate limits</td></tr>
 <tr><td>Vote brigading by one group</td><td><span class="tag y">Medium</span></td><td>Vote tokens per device, decay, DJ override</td></tr>
+<tr><td>Spotify changes or tightens its API (it did in 2024 and 2026)</td><td><span class="tag y">Medium</span></td><td>Spotify only feeds search and requests; the core queue runs on your Rekordbox library without it</td></tr>
+<tr><td>Playing a Spotify stream at a gig by mistake</td><td><span class="tag r">High impact</span></td><td>App never sends Spotify tracks to the auto queue; console labels source on every track</td></tr>
 <tr><td>Bad key tags make a clash</td><td><span class="tag y">Medium</span></td><td>DJ confirms; Camelot is a guide, not a guarantee, so the DJ still listens</td></tr>
 <tr><td>Data protection (UK GDPR)</td><td><span class="tag g">Low</span></td><td>Nicknames only, no accounts, chat deleted after the event, short privacy note on the vote page</td></tr>
 </tbody></table></div>
@@ -405,9 +444,11 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <ol>
 <li><strong>Hardware:</strong> <span class="tag g">Answered</span> DDJ-FLX4 with Rekordbox (Hardware Unlock). Now playing via history polling plus tap.</li>
 <li><strong>Voting scope:</strong> <span class="tag g">Answered</span> pool of your playlists and/or genres, with a genre vote as an indicator.</li>
-<li><strong>Mac or Windows laptop?</strong> Decides whether MIDI deck detection is possible.</li>
+<li><strong>Laptop:</strong> <span class="tag g">Answered</span> Mac, so MIDI deck detection is in.</li>
 <li><strong>Genre sorting:</strong> playlist folder per genre (recommended) or tag mapping?</li>
-<li><strong>Typical set length</strong>, to set the default tempo curve.</li>
+<li><strong>Set length:</strong> <span class="tag g">Answered</span> 2 to 3 hours; curve rescales.</li>
+<li><strong>Spotify scope:</strong> your Spotify playlists only, or open search too (Requests lane)?</li>
+<li><strong>Where requested tracks come from:</strong> buy files, or a Beatport Streaming subscription?</li>
 <li><strong>Hosting:</strong> cloud with a short domain (recommended), or local only on venue Wi‑Fi?</li>
 </ol>
 </div>
@@ -430,6 +471,7 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <li><a href="https://medium.com/@jcamagong/data-science-for-djing-b4c7a422c197">Data Science for DJing</a> (median tempo change under 6 BPM); <a href="https://mixgraph.io/learn/dj-set-planning-guide">Mixgraph set planning</a>; <a href="https://www.digitaldjtips.com/how-to-change-tempo-dj-sets/">Digital DJ Tips: tempo</a>; <a href="https://djtechtools.com/2010/07/25/the-time-line-of-a-dance-floor/">DJTechTools: time line of a dance floor</a></li>
 <li><a href="https://rekordbox.com/en/support/hardware-unlock">Rekordbox Hardware Unlock</a>; <a href="https://www.pioneerdj.com/en-us/product/controller/ddj-flx4/black/specifications/">DDJ-FLX4 specifications</a>; <a href="https://community.pioneerdj.com/hc/en-us/community/posts/51627117008537/comments/51699483961881">community report on partial Core unlock</a></li>
 <li><a href="https://digitaldjpool.com/blog/dj-bpm-guide/">Digital DJ Pool BPM guide</a>; <a href="https://learningmusic.ableton.com/make-beats/tempo-and-genre.html">Ableton: tempo and genre</a>; <a href="https://dj.studio/blog/tempos-bpms-edm">DJ.Studio: EDM tempos</a>; <a href="https://www.mixgraph.io/learn/bpm-guide">Mixgraph BPM guide</a></li>
+<li>Spotify: <a href="https://support.spotify.com/uk/article/dj-integration/">Using Spotify with DJ software (public performance not permitted)</a>; <a href="https://newsroom.spotify.com/2025-09-24/dj-software-integration-premium">Spotify newsroom, Sept 2025</a>; <a href="https://alphatheta.com/en/information/rekordbox-for-mac-win-spotify-support">AlphaTheta: Rekordbox Spotify support</a>; <a href="https://www.musicradar.com/music-tech/dj-software/after-5-years-spotify-streaming-returns-to-dj-software-but-theres-a-catch">MusicRadar on plan requirement</a>; <a href="https://developer.spotify.com/policy/">Spotify Developer Policy</a>; <a href="https://dev.to/birrings/spotifys-audiofeatures-api-died-in-2024-heres-what-i-built-to-replace-it-3dn3">audio features removal</a>; <a href="https://www.endpoint51.com/blog/spotify-api-2026-changes/">2026 development mode changes</a></li>
 <li><a href="https://www.nowplayingapp.com/tutorials/pioneer-ddj-controllers">Now Playing: Pioneer DDJ controllers</a></li>
 <li><a href="https://apps.apple.com/us/app/rekwest-song-requests/id6468363286">Rekwest</a>, <a href="https://apps.apple.com/us/app/vibequeue/id6759801098">VibeQueue</a>, <a href="https://apps.apple.com/us/app/jamvote/id6756601136">JamVote</a>, <a href="https://apps.apple.com/us/app/-/id6757018633">Jukebox</a>, <a href="https://apps.apple.com/us/app/tell-the-dj/id1594097997">Tell the DJ</a>, <a href="https://www.producthunt.com/posts/thank-you-dj">Thank You DJ</a></li>
 </ul>
@@ -440,23 +482,24 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <script>
 {
 const s=document.getElementById('cs');
-const pts=[[21,108],[22,114],[23,120],[23.5,124],[24,127],[25.5,127],[26,124],[26.5,122]];
+const pts=[[21,112],[21.75,117],[22.5,122],[23,126],[23.8,126],[24,124]];
 const hue=n=>`hsl(${(n-1)*30} 85% 62%)`;
-const tracks=[[21.1,107,8],[21.3,109,8],[21.55,110,9],[21.8,112,9],[22.05,114,10],[22.3,115,10],[22.6,117,11],[22.85,119,11],[23.1,121,12],[23.35,123,12],[23.6,125,1],[23.85,126,1],[24.1,127,2],[24.35,127,2],[24.6,128,3],[24.85,127,3],[25.1,127,4],[25.35,128,4],[25.65,126,5],[25.9,125,5],[26.15,123,6],[26.4,122,6]];
+const tracks=[];
 const bpmAt=h=>{for(let i=1;i<pts.length;i++){if(h<=pts[i][0]){const[a,b]=[pts[i-1],pts[i]];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0])}}return pts.at(-1)[1]};
+for(let h=21.08,i=0;h<23.97;h+=0.12,i++)tracks.push([h,Math.round(bpmAt(h))+((i*7)%3-1),((7+Math.floor(i/2))%12)+1]);
 const draw=()=>{
 const W=s.clientWidth,H=s.clientHeight,L=48,R=20,T=20,B=40,narrow=W<520;
-const x=h=>L+(h-21)/(26.5-21)*(W-L-R),y=b=>T+(138-b)/(138-102)*(H-T-B);
+const x=h=>L+(h-21)/(24-21)*(W-L-R),y=b=>T+(138-b)/(138-102)*(H-T-B);
 let o='';
 for(let b=105;b<=135;b+=5)o+=`<line x1="${L}" x2="${W-R}" y1="${y(b)}" y2="${y(b)}" stroke="#3d2530"/><text x="${L-8}" y="${y(b)+5}" text-anchor="end" fill="#c9b5bc" font-size="13">${b}</text>`;
-for(let h=21;h<=26;h+=narrow?2:1){const lab=String(h%24).padStart(2,'0')+':00';o+=`<text x="${x(h)}" y="${H-12}" text-anchor="middle" fill="#c9b5bc" font-size="13">${lab}</text>`}
-const step=[];for(let h=21;h<=26.5;h+=0.05)step.push(h);
+for(let h=21;h<=24;h+=1){const lab=String(h%24).padStart(2,'0')+':00';o+=`<text x="${x(h)}" y="${H-12}" text-anchor="middle" fill="#c9b5bc" font-size="13">${lab}</text>`}
+const step=[];for(let h=21;h<=24.001;h+=0.025)step.push(h);
 const up=step.map(h=>`${x(h)},${y(bpmAt(h)+3)}`),dn=step.slice().reverse().map(h=>`${x(h)},${y(bpmAt(h)-3)}`);
 o+=`<polygon points="${up.concat(dn).join(' ')}" fill="#ff5d6c" opacity=".16"/>`;
 o+=`<polyline points="${step.map(h=>`${x(h)},${y(bpmAt(h))}`).join(' ')}" fill="none" stroke="#ff5d6c" stroke-width="3"/>`;
 o+=tracks.map(t=>`<circle cx="${x(t[0])}" cy="${y(t[1])}" r="${narrow?4:6}" fill="${hue(t[2])}" stroke="#170a0f" stroke-width="2"/>`).join('');
-const lab=[[21.6,'Warm up 108–115'],[23.2,'Build'],[24.7,'Peak plateau 127'],[26.05,'Ease out']];
-o+=lab.map(([h,t])=>narrow&&t.length>10?'':`<text x="${x(h)}" y="${y(bpmAt(h)+9)}" text-anchor="middle" fill="#f6eef0" font-size="14" font-weight="600">${t}</text>`).join('');
+const lab=[[21.45,'Warm up 112–117'],[22.35,'Build'],[23.4,'Peak 126'],[23.88,'Ease']];
+o+=lab.map(([h,t])=>narrow&&t.length>10?'':`<text x="${x(h)}" y="${y(bpmAt(h)+5.5)}" text-anchor="middle" fill="#f6eef0" font-size="14" font-weight="600">${t}</text>`).join('');
 o+=`<text x="${L}" y="${T-4}" fill="#c9b5bc" font-size="13">BPM</text>`;
 s.innerHTML=o};
 const ro=new ResizeObserver(draw);ro.observe(s);
