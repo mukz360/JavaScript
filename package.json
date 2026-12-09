@@ -1,0 +1,15 @@
+{
+  "name": "crowd-dj-queue",
+  "version": "0.1.0",
+  "description": "Crowd voted DJ queue for a home party: phones vote, the TV shows the queue, the engine keeps key and tempo in order. Works with Rekordbox and Spotify.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server/index.js",
+    "demo": "node server/index.js --demo",
+    "test": "node --test",
+    "mcp": "node mcp/server.js"
+  }
+}

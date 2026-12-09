@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ console</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+body{padding:16px max(16px,3vw) 60px}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+.stack>*+*{margin-top:16px}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.kpis{display:flex;flex-wrap:wrap;gap:10px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.kpi b{display:block;font-size:20px}
+.kpi span{font-size:13px;color:var(--dim)}
+h2{font-size:19px}
+.rec{padding:10px 0;border-bottom:1px solid var(--line)}
+.rec:last-child{border:0}
+.rec .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.why{font-size:13px;color:var(--dim)}
+.switch{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.switch:last-child{border:0}
+.switch label{flex:1}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);min-height:38px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--acc);color:#1a0a0f;border-color:var(--acc)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:24px 0 12px}
+.tabs button{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 16px}
+.form label{display:block;font-size:14px;color:var(--dim)}
+.form label input,.form label select{margin-top:4px}
+.form fieldset{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0}
+.form legend{padding:0 6px;color:var(--ink);font-weight:700}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--dim);font-weight:600}
+td select{min-height:36px;width:auto}
+.login{max-width:340px;margin:12vh auto}
+.ready{border-color:var(--ok)!important;box-shadow:0 0 0 1px var(--ok) inset}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<form class="login card" id="login">
+  <h1 style="font-size:26px">DJ console</h1>
+  <p class="dim">Enter the PIN shown in the terminal when you started the server.</p>
+  <input id="pin" inputmode="numeric" autocomplete="one-time-code" aria-label="PIN" placeholder="PIN">
+  <button type="submit" style="margin-top:12px;width:100%">Open console</button>
+</form>
+
+<div id="app" class="hidden">
+  <div class="head">
+    <h1 style="font-size:28px;margin:0" id="party">DJ console</h1>
+    <div class="kpis">
+      <div class="kpi"><b id="kTarget">–</b><span>target BPM now</span></div>
+      <div class="kpi"><b id="kProg">–</b><span id="kProgLabel">set progress</span></div>
+      <div class="kpi"><b id="kPool">–</b><span>tracks open for votes</span></div>
+      <div class="kpi"><b id="kPhones">–</b><span>phones seen</span></div>
+    </div>
+    <div style="display:flex;gap:8px"><button class="ghost" id="startSet">Start set clock</button><a class="ghost" href="/screen" target="_blank" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;border:1px solid var(--line);text-decoration:none;color:var(--ink)">Open TV view</a></div>
+  </div>
+
+  <div class="cols">
+    <div class="stack">
+      <div class="card">
+        <h2>Now playing</h2>
+        <div id="np" class="meta">Nothing yet. Press "Playing now" on a track.</div>
+        <h2 style="margin-top:14px">Up next</h2>
+        <div id="next"></div>
+      </div>
+      <div class="card">
+        <h2>What to play next</h2>
+        <p class="why" style="margin-top:-4px">Ranked by crowd votes, key fit and tempo against tonight's curve. Green ones mix cleanly from what is playing.</p>
+        <div id="recs"></div>
+      </div>
+      <div class="card">
+        <h2>Crowd votes</h2>
+        <div id="board"></div>
+      </div>
+      <div class="card">
+        <h2>Played tonight</h2>
+        <div id="history" class="meta"></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card" id="genreCard">
+        <h2>Genre vote</h2>
+        <div id="genreInfo" class="why"></div>
+        <div id="genreRows" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
+        <h2>What friends can pick from</h2>
+        <div class="switch"><label for="sPl">Playlists you ticked</label><input type="checkbox" id="sPl" data-src="playlists"></div>
+        <div class="switch"><label for="sGn">Genres you enabled</label><input type="checkbox" id="sGn" data-src="genres"></div>
+        <div class="switch"><label for="sOpen">Open Spotify search</label><input type="checkbox" id="sOpen" data-src="openSpotify"></div>
+        <div style="margin:10px 0 4px" class="meta">When both playlists and genres are on</div>
+        <div class="seg" id="combine">
+          <button data-combine="either">Either</button><button data-combine="both">Both must match</button><button data-combine="playlists">Playlists only</button><button data-combine="genres">Genres only</button>
+        </div>
+        <div class="switch" style="margin-top:8px"><label for="sFollow">Follow active genre<br><span class="why">Track votes narrow to the genre you switched to</span></label><input type="checkbox" id="sFollow"></div>
+        <div class="switch"><label for="sFreeze">Freeze track votes</label><input type="checkbox" id="sFreeze"></div>
+      </div>
+      <div class="card">
+        <h2>Chat</h2>
+        <div id="chat" style="max-height:360px;overflow:auto"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="playlists" aria-selected="true">Playlists</button>
+    <button role="tab" data-tab="library" aria-selected="false">Library and sources</button>
+    <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+  </div>
+
+  <div id="t-playlists" class="card">
+    <h2>Playlists</h2>
+    <p class="why">Tick the ones friends can vote from tonight, and give each a genre. Your Spotify playlists appear here once Spotify is connected.</p>
+    <div class="scroll"><table><thead><tr><th>Votable</th><th>Playlist</th><th>Source</th><th>Tracks</th><th>Genre</th></tr></thead><tbody id="plRows"></tbody></table></div>
+  </div>
+
+  <div id="t-library" class="card hidden">
+    <div class="form">
+      <fieldset>
+        <legend>Spotify</legend>
+        <p id="spStatus" class="why"></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a id="spConnect" href="/spotify/login"><button type="button">Connect Spotify</button></a>
+          <button type="button" class="ghost" id="spSync">Reload my playlists</button>
+          <button type="button" class="ghost" id="spOff">Disconnect</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Rekordbox</legend>
+        <p class="why" id="rbStatus"></p>
+        <label>Collection XML (File &gt; Export Collection in xml format)<input type="file" id="rbFile" accept=".xml,text/xml"></label>
+        <p class="why">Or run <code>bridge/rekordbox_bridge.py</code> to read the library directly.</p>
+      </fieldset>
+      <fieldset>
+        <legend>BPM and key for Spotify tracks</legend>
+        <p class="why" id="bpmStatus"></p>
+        <button type="button" class="ghost" id="lookup">Look up missing (GetSongBPM)</button>
+      </fieldset>
+    </div>
+    <h2 style="margin-top:20px">Find a track</h2>
+    <p class="why">Mark anything as playing, or fix its BPM and key.</p>
+    <input id="libQ" type="search" placeholder="Title or artist" aria-label="Search library">
+    <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Track</th><th>BPM</th><th>Key</th><th>Source</th><th></th></tr></thead><tbody id="libRows"></tbody></table></div>
+  </div>
+
+  <div id="t-settings" class="card hidden">
+    <form id="settingsForm" class="form"></form>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+      <button type="button" id="saveSettings">Save settings</button>
+      <button type="button" class="ghost" id="resetNight">Reset the night (votes, chat, history)</button>
+      <button type="button" class="ghost" id="logout">Log out</button>
+    </div>
+  </div>
+</div>
+<script src="/static/live.js"></script>
+<script src="/static/dj.js"></script>
+</body>
+</html>

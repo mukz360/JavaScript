@@ -1,0 +1,145 @@
+# Crowd DJ
+
+A home party DJ queue. Friends scan a QR code on the TV, vote for tracks from your Rekordbox and Spotify playlists, vote on the genre and chat. Your DJ console ranks what to play next by **crowd votes, Camelot key fit and tonight's tempo curve**, so the night still climbs in order. You stay in control: nothing loads onto your decks by itself.
+
+```
+Phones (/vote) ──┐                     ┌── Rekordbox (XML export or bridge/rekordbox_bridge.py)
+                 ├── Your Mac: npm start ┤
+TV browser (/screen) ┘   + DJ console (/dj)  └── Spotify (your playlists + search)
+                                         └── mcp/server.js (optional, for Claude)
+```
+
+No npm packages are needed: it runs on plain Node.js 18 or newer.
+
+## Try it in two minutes (demo data)
+
+```bash
+git clone https://github.com/mukz360/JavaScript.git crowd-dj
+cd crowd-dj
+git checkout claude/dj-queue-voting-app-ha6cuv
+npm run demo
+```
+
+The terminal prints three addresses and your console PIN:
+
+```
+Guests:   http://192.168.1.50:3000/vote
+TV:       http://192.168.1.50:3000/screen
+You:      http://127.0.0.1:3000/dj   PIN 4821
+```
+
+Open them in a browser. The demo has invented tracks so every screen shows something. Demo data lives in `data/demo/`, separate from your real party.
+
+## Setting up for real on your Mac
+
+1. **Install Node.js** (LTS) from [nodejs.org](https://nodejs.org) or `brew install node`.
+2. **Give the Mac a fixed IP** in your router (a DHCP reservation). TV browsers often cannot find `yourmac.local`, so the QR code uses the IP.
+3. `npm start`, then open `http://127.0.0.1:3000/dj` **on the Mac** and enter the PIN.
+4. **Settings tab:** party name, Wi‑Fi name and password (the TV then shows a join Wi‑Fi QR too), set length (2 or 3 hours) and start/peak/end BPM.
+5. **Spotify** (see below), then **Playlists tab:** tick the playlists friends can vote from and give each a genre. Playlists named after a genre ("Tech House bangers") get it filled in automatically.
+6. **TV:** open the TV's web browser at the `TV:` address, bookmark it, and turn off the TV's screensaver or eco dimming.
+7. When you start mixing, press **Start set clock**, and press **Playing now** on each track as you bring it in. The engine needs this to know your current key and tempo.
+
+### Spotify
+
+The app needs its own free Spotify developer app (the Spotify access Claude has in chat is separate and cannot be used by this app).
+
+1. Go to [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard), log in, **Create app**.
+2. Redirect URI: `http://127.0.0.1:3000/spotify/callback` (exactly this; Spotify no longer accepts `localhost`). Tick **Web API**.
+3. Copy the **Client ID** into DJ console > Settings > Spotify Client ID, and save. No client secret is needed (the app uses PKCE).
+4. DJ console > Library and sources > **Connect Spotify**. Do this on the Mac itself, because Spotify sends you back to `127.0.0.1`.
+5. Your own playlists load. Press **Reload my playlists** after you edit them in Spotify.
+
+**BPM and key for Spotify tracks.** Spotify stopped giving BPM and key to new apps in November 2024. The app fills them in from, in order:
+
+1. **Rekordbox:** a Spotify track you also have in Rekordbox (same artist and title, ISRC, or a Spotify ID the bridge finds) gets Rekordbox's analysis.
+2. **GetSongBPM** (optional, free key at [getsongbpm.com/api](https://getsongbpm.com/api)): **Look up missing**. These are marked *est.* and count for less in key scoring.
+3. **By hand:** Library and sources > Find a track > edit BPM and key.
+
+A track with no BPM is never promised as a clean mix; it shows **Check BPM/key** on your console.
+
+Open Spotify search (friends searching all of Spotify) is a switch under **What friends can pick from**. Turn it on or off any time during the party.
+
+### Rekordbox
+
+Pick one:
+
+- **XML export (simplest):** Rekordbox > File > Export Collection in xml format, then upload it under Library and sources.
+- **Bridge (reads the library directly, can follow what you play):**
+  ```bash
+  pip3 install pyrekordbox
+  python3 bridge/rekordbox_bridge.py report                 # phase 0: see what it can read
+  python3 bridge/rekordbox_bridge.py push  --token TOKEN    # send library and playlists
+  python3 bridge/rekordbox_bridge.py watch --token TOKEN    # auto "now playing" from history
+  ```
+  TOKEN is printed when you run `npm start` and shown in Settings. The bridge is read only.
+
+## How the next track is chosen
+
+Every few seconds the engine scores each track friends can pick from:
+
+| Part | Weight | What it measures |
+|---|---|---|
+| Votes | 0.50 | Votes with a 15 minute half life, so old votes fade |
+| Key | 0.25 | Camelot move from what is playing: same key 1.0, ±1 0.9, relative major/minor 0.85, +2 energy boost 0.55, diagonal 0.4, clash 0 |
+| Tempo | 0.20 | How close its BPM (or half/double time) is to tonight's target right now |
+| Freshness | 0.05 | Not the same artist as the last three tracks |
+
+**Hard rules:** the pitch needed to match must be within ±6%. A track more than 5 BPM ahead of (or 8 behind) the curve waits until later in the night. Played tracks drop out. With key lock off, the engine works out the key after pitching (about 6% tempo per semitone). If a crowd favourite clashes, the console suggests a **bridge track** that connects the two, and phones show "2 tracks away".
+
+**Genres:** when you switch genre, the target BPM moves into that genre's usual range (DnB 168–178, Latino 90–110, etc.). For the first track the ±6% rule is relaxed, with a reminder to plan a cut or echo out.
+
+All weights and limits are in Settings.
+
+## What friends can pick from
+
+- **Playlists you ticked**, **genres you enabled** and **open Spotify search**: each on/off.
+- When playlists and genres are both on: **Either**, **Both must match**, **Playlists only** or **Genres only**.
+- **Follow active genre:** after you switch genre, track votes narrow to it.
+- **Freeze track votes:** pause track voting; genre vote and chat continue.
+
+**Genre vote:** each phone has one genre vote. The console marks a genre **Ready to switch** when it leads by 10+ points for 2 minutes, at least 10 minutes after your last switch. It is only an indicator: nothing changes until you press Switch.
+
+**Fair votes:** each phone gets 2 votes and regains one every 5 minutes.
+
+## Claude (optional MCP server)
+
+`mcp/server.js` lets Claude Desktop see the crowd and the engine ("what should I play next and why?", "lock the top pick", "turn on open Spotify search"). Add to `claude_desktop_config.json`:
+
+```json
+"crowd-dj": {
+  "command": "node",
+  "args": ["/full/path/to/crowd-dj/mcp/server.js"],
+  "env": { "CROWD_DJ_URL": "http://127.0.0.1:3000", "CROWD_DJ_TOKEN": "your bridge token" }
+}
+```
+
+Tools: `get_now_playing`, `get_recommendations`, `get_vote_board`, `get_genre_vote`, `search_library`, `lock_next`, `mark_playing`, `switch_genre`, `set_sources`.
+
+## Hosting
+
+GitHub holds the code. The app itself runs on your Mac, because GitHub Pages only serves static files: it cannot hold shared votes and chat, keep the Spotify login, or reach Rekordbox.
+
+## Project layout
+
+```
+server/index.js     HTTP server, routes, live updates (Server-Sent Events), QR codes
+server/state.js     settings, library, pool rules, votes, genre vote, chat, the set
+server/engine.js    Camelot keys, tempo curve, ranking, bridge tracks (pure, tested)
+server/library.js   Rekordbox XML parsing, Spotify/Rekordbox matching, genres
+server/spotify.js   Spotify PKCE login, playlists, search; GetSongBPM lookup
+server/demo.js      invented sample library for npm run demo
+public/             vote (phone), screen (TV), dj (console)
+bridge/             Rekordbox reader (Python, pyrekordbox)
+mcp/                MCP server for Claude
+test/               npm test
+```
+
+## Status and known gaps
+
+- **Tested here:** engine, pool rules, votes, chat and the HTTP flow (`npm test`, 15 tests), and all three pages driven in a headless browser with demo data.
+- **Not yet tested on real accounts:** the Spotify login and playlist loading (written to the current Web API, with a fallback for the playlist items endpoint), the GetSongBPM endpoint, and the Rekordbox bridge against a real Rekordbox 7 library. Run `bridge/rekordbox_bridge.py report` first and share the output if anything looks wrong.
+- **Not built yet:** reading the FLX4's MIDI messages to detect which deck is live (phase 2). Until then, tap **Playing now** or use the bridge's `watch` mode.
+- Settings, votes and chat are saved in `data/` (not committed). **Reset the night** clears votes, chat and history but keeps your library and settings.
+
+The vendored QR code generator (`server/vendor/qrcode.cjs`) is © Kazuhiko Arase, MIT licence.

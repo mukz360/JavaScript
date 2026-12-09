@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vote for the next track</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+body{padding:0 0 90px}
+header{padding:16px 16px 10px;background:linear-gradient(#2b1720,var(--bg))}
+.np{display:flex;gap:12px;align-items:center;margin-top:10px}
+.np .eq{width:10px;height:28px;background:var(--acc);border-radius:3px}
+.tabs{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs button{background:none;color:var(--dim);border-radius:0;font-weight:600;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+main{padding:12px 16px}
+.tokens{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--dim);margin:6px 0 12px}
+.dots span{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--acc);margin-left:4px}
+.dots span.off{background:var(--line)}
+section h2{font-size:18px;margin:18px 0 6px}
+.gbtn{width:100%;text-align:left;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:10px 14px;margin-bottom:8px;display:block}
+.gbtn.mine{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.chatlist{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.msg b{color:var(--warn)}
+.composer{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:8px}
+.art{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:var(--panel2)}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:340px;width:90vw}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="party" style="font-size:24px">Crowd DJ</h1>
+  <div class="np" id="np"><div class="eq pulse"></div><div class="grow" id="npText"><div class="meta">Connecting…</div></div></div>
+  <div class="meta" id="genreNow" style="margin-top:6px"></div>
+</header>
+<nav class="tabs" role="tablist">
+  <button role="tab" id="tab-tracks" aria-selected="true" data-tab="tracks">Tracks</button>
+  <button role="tab" id="tab-genre" aria-selected="false" data-tab="genre">Genre vote</button>
+  <button role="tab" id="tab-chat" aria-selected="false" data-tab="chat">Chat</button>
+</nav>
+<main>
+  <div id="p-tracks">
+    <div class="tokens"><span id="tokenText">Votes</span><span class="dots" id="dots"></span></div>
+    <div id="frozen" class="card hidden" style="margin-bottom:12px">Track voting is paused by the DJ. Genre vote and chat still work.</div>
+    <section><h2>Crowd votes</h2><div id="board" class="card"></div></section>
+    <section>
+      <h2>Pick a track</h2>
+      <input id="q" type="search" placeholder="Search the DJ's playlists" autocomplete="off" aria-label="Search tracks">
+      <div id="pool" class="card" style="margin-top:8px"></div>
+    </section>
+    <section id="spotifyBox" class="hidden">
+      <h2>Not there? Search Spotify</h2>
+      <input id="sq" type="search" placeholder="Any song on Spotify" autocomplete="off" aria-label="Search Spotify">
+      <div id="sres" class="card" style="margin-top:8px"><div class="meta">Requests go to the DJ with your vote.</div></div>
+    </section>
+  </div>
+  <div id="p-genre" class="hidden">
+    <p class="dim" style="margin-top:4px">What should the DJ play next? One vote, change it any time.</p>
+    <div id="genres"></div>
+  </div>
+  <div id="p-chat" class="hidden">
+    <div id="chatOff" class="card hidden">Chat is off right now.</div>
+    <div id="chat" class="chatlist"></div>
+  </div>
+</main>
+<form class="composer hidden" id="composer">
+  <input id="msg" maxlength="200" placeholder="Say something" autocomplete="off" aria-label="Chat message">
+  <button type="submit">Send</button>
+</form>
+<dialog id="nameDlg">
+  <form method="dialog" id="nameForm">
+    <h2 style="font-size:20px">What should we call you?</h2>
+    <p class="dim">Shown next to your chat messages.</p>
+    <input id="nameIn" maxlength="20" required autocomplete="nickname" aria-label="Your name">
+    <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button type="submit">Let's go</button></div>
+  </form>
+</dialog>
+<script src="/static/live.js"></script>
+<script src="/static/vote.js"></script>
+</body>
+</html>

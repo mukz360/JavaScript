@@ -1,0 +1,241 @@
+(function () {
+  var esc = Live.esc;
+  var S = null;
+  var conn = null;
+  var plSig = '';
+  var settingsDrawn = false;
+  function $(id) { return document.getElementById(id); }
+  function post(url, body, okMsg, cb) {
+    Live.api('POST', url, body, function (j) {
+      if (j.auth) return showLogin();
+      if (j.ok === false) Live.toast(j.error || 'Failed');
+      else if (okMsg) Live.toast(okMsg);
+      if (cb) cb(j);
+    });
+  }
+
+  // ----- login -----
+  function showLogin() {
+    if (conn) conn.close();
+    $('app').classList.add('hidden');
+    $('login').classList.remove('hidden');
+  }
+  function start() {
+    $('login').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    conn = Live.connect('dj', function (d) { S = d; render(); }, function (ok) { if (!ok && !S) showLogin(); });
+  }
+  $('login').addEventListener('submit', function (e) {
+    e.preventDefault();
+    Live.api('POST', '/api/dj/login', { pin: $('pin').value }, function (j) {
+      if (j.ok) start(); else Live.toast(j.error || 'Wrong PIN');
+    });
+  });
+  Live.api('GET', '/api/dj/library?q=zzzz-check', undefined, function (j) { if (!j.auth) start(); });
+  if (location.hash === '#spotify-ok') { Live.toast('Spotify connected, playlists loaded'); history.replaceState(null, '', '/dj'); }
+  if (location.hash === '#spotify-error') { Live.toast('Spotify login failed, see terminal'); history.replaceState(null, '', '/dj'); }
+
+  // ----- render -----
+  function pct(p) { return (p >= 0 ? '+' : '') + (p * 100).toFixed(1) + '%'; }
+
+  function render() {
+    var d = S.dj;
+    $('party').textContent = d.settings.partyName || 'DJ console';
+    $('kTarget').textContent = S.startedAt ? Math.round(S.target) : '–';
+    $('kProg').textContent = S.startedAt ? Math.round(Math.min(1, S.setFraction) * 100) + '%' : 'not started';
+    $('kProgLabel').textContent = 'of ' + d.settings.curve.lengthMin / 60 + ' hour set';
+    $('kPool').textContent = S.poolSize;
+    $('kPhones').textContent = d.devices;
+    $('startSet').textContent = S.startedAt ? 'Restart set clock' : 'Start set clock';
+
+    if (S.nowPlaying) {
+      var np = S.nowPlaying;
+      $('np').innerHTML = Live.trackLine(np.track) + '<div class="why">Playing at ' + (np.playBpm ? Math.round(np.playBpm * 10) / 10 + ' BPM' : 'unknown BPM') + (np.playKey ? ' · ' + esc(np.playKey) : '') + '</div>';
+    }
+    if (S.upNext) {
+      $('next').innerHTML = '<div class="row"><div class="grow">' + Live.trackLine(S.upNext.track) + '<div class="why">' + (S.upNext.locked ? 'Locked by you, shown on the TV as Up next' : 'Suggested; lock it to confirm') + '</div></div><div class="nowrap">' +
+        (S.upNext.locked ? '<button class="small ghost" data-unlock="1">Unlock</button> ' : '<button class="small ghost" data-lock="' + esc(S.upNext.track.id) + '">Lock</button> ') +
+        '<button class="small" data-play="' + esc(S.upNext.track.id) + '">Playing now</button></div></div>';
+    } else $('next').innerHTML = '<div class="meta">Nothing mixable yet. Check the pool and playlists.</div>';
+
+    $('recs').innerHTML = S.recs.length ? S.recs.slice(0, 10).map(function (r, i) {
+      var tag = r.mixable ? (r.reasons.indexOf('genre change') === 0 ? '<span class="tag y">Genre change</span>' : '<span class="tag g">Mixes</span>') : r.pace ? '<span class="tag n">Later in the night</span>' : r.track.bpm ? '<span class="tag r">Clashes now</span>' : '';
+      if (r.needsConfirm) tag += ' <span class="tag y">Check BPM/key</span>';
+      return '<div class="rec"><div class="row" style="padding:0;border:0"><div class="grow">' + Live.trackLine(r.track) + '</div><div class="nowrap num"><b>' + Math.round(r.votes * 10) / 10 + '</b> <span class="meta">votes</span></div></div>' +
+        '<div class="why">' + tag + ' ' + esc(r.reasons) + '</div>' +
+        '<div class="acts"><button class="small ghost" data-lock="' + esc(r.track.id) + '">Lock as next</button><button class="small" data-play="' + esc(r.track.id) + '">Playing now</button></div></div>';
+    }).join('') : '<div class="meta">The pool is empty. Tick playlists below or turn on a source.</div>';
+
+    $('board').innerHTML = S.board.length ? S.board.map(function (it) {
+      var extra = it.bridge ? '<div class="why">Play <b>' + esc(it.bridge.title) + '</b> (' + esc(Live.keyTag(it.bridge)) + ') first to reach it</div>' : '';
+      return '<div class="row"><div class="grow">' + Live.trackLine(it.track) + extra + '</div><div class="nowrap">' + Live.statusTag(it) + ' <b>' + it.votes + '</b></div></div>';
+    }).join('') : '<div class="meta">No votes yet.</div>';
+
+    $('history').innerHTML = S.history.length ? S.history.slice().reverse().map(function (h) { return h.track ? esc(h.track.title) + ' – ' + esc(h.track.artist) : ''; }).join('<br>') : 'Nothing played yet.';
+
+    // genre
+    var g = S.genre;
+    var rule = d.genreRule;
+    $('genreCard').classList.toggle('ready', g.ready);
+    $('genreInfo').innerHTML = (g.active ? 'Playing <b>' + esc(g.active) + '</b>. ' : 'No active genre. ') + g.total + ' phone' + (g.total === 1 ? '' : 's') + ' voting.' +
+      (g.leader ? ' Leader held ' + Math.floor(g.heldMin) + ' min, lead ' + g.leadPts + ' pts' : '') +
+      (g.sinceSwitchMin !== null ? ', last switch ' + Math.floor(g.sinceSwitchMin) + ' min ago' : '') + '.' +
+      '<br>Ready when a genre leads by ' + rule.leadPts + '+ pts for ' + rule.holdMin + ' min, ' + rule.gapMin + ' min after the last switch.';
+    var gm = 1;
+    for (var k = 0; k < g.rows.length; k++) if (g.rows[k].n > gm) gm = g.rows[k].n;
+    $('genreRows').innerHTML = g.rows.map(function (r) {
+      var isReady = g.ready && r.genre === g.leader;
+      return '<div class="row"><div class="grow"><span class="title">' + esc(r.genre) + '</span> ' + (r.genre === g.active ? '<span class="tag g">Playing</span>' : '') + (isReady ? '<span class="tag g">Ready to switch</span>' : '') +
+        '<div class="bar' + (isReady ? '' : ' dimbar') + '" style="width:' + Math.max(2, (100 * r.n) / gm) + '%"></div></div><span class="num nowrap">' + r.pct + '%</span>' +
+        (r.genre === g.active ? '' : '<button class="small ' + (isReady ? '' : 'ghost') + '" data-switch="' + esc(r.genre) + '">Switch</button>') + '</div>';
+    }).join('') + (g.active ? '<button class="small ghost" data-switch="" style="margin-top:8px">Clear active genre</button>' : '');
+
+    // sources
+    var s = d.settings;
+    $('sPl').checked = s.sources.playlists;
+    $('sGn').checked = s.sources.genres;
+    $('sOpen').checked = s.sources.openSpotify;
+    $('sFollow').checked = s.followGenre;
+    $('sFreeze').checked = s.freeze;
+    var cb = document.querySelectorAll('[data-combine]');
+    for (var c = 0; c < cb.length; c++) cb[c].setAttribute('aria-pressed', cb[c].getAttribute('data-combine') === s.combine ? 'true' : 'false');
+
+    // chat
+    var box = $('chat');
+    var atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+    box.innerHTML = S.chat.length ? S.chat.map(function (m) {
+      return '<div class="row"><div class="grow" style="' + (m.hidden ? 'opacity:.4;text-decoration:line-through' : '') + '"><b style="color:var(--warn)">' + esc(m.name) + '</b> ' + esc(m.text) + '</div>' +
+        (m.hidden ? '' : '<button class="small ghost" data-hide="' + esc(m.id) + '">Hide</button><button class="small ghost" data-mute="' + esc(m.deviceId) + '">Mute</button>') + '</div>';
+    }).join('') : '<div class="meta">No messages.</div>';
+    if (atBottom) box.scrollTop = box.scrollHeight;
+
+    // library status
+    $('spStatus').textContent = d.spotify.connected ? 'Connected. ' + d.library.spotify + ' Spotify tracks loaded from your playlists.' : d.spotify.hasClientId ? 'Not connected. Open this console on the Mac itself (http://127.0.0.1) to connect.' : 'Add your Spotify Client ID in Settings first. Redirect URI to register: ' + d.spotify.redirectUri;
+    $('spConnect').classList.toggle('hidden', d.spotify.connected || !d.spotify.hasClientId);
+    $('spSync').classList.toggle('hidden', !d.spotify.connected);
+    $('spOff').classList.toggle('hidden', !d.spotify.connected);
+    $('rbStatus').textContent = d.library.rekordbox + ' Rekordbox tracks' + (d.library.importedAt ? ', last import ' + new Date(d.library.importedAt).toLocaleString('en-GB') : '') + '.';
+    $('bpmStatus').textContent = d.library.spotifyNoBpm + ' Spotify tracks have no BPM yet. Rekordbox matches fill most; GetSongBPM estimates the rest; or edit by hand below.';
+
+    renderPlaylists();
+    if (!settingsDrawn) drawSettings();
+  }
+
+  function renderPlaylists() {
+    var d = S.dj;
+    var sig = JSON.stringify(d.playlists) + d.settings.genreShortlist.join();
+    if (sig === plSig) return;
+    plSig = sig;
+    var opts = function (sel) {
+      return '<option value="">No genre</option>' + d.settings.genreShortlist.map(function (g) { return '<option' + (g === sel ? ' selected' : '') + '>' + esc(g) + '</option>'; }).join('');
+    };
+    $('plRows').innerHTML = d.playlists.length ? d.playlists.map(function (p) {
+      return '<tr><td><input type="checkbox" data-plv="' + esc(p.id) + '"' + (p.votable ? ' checked' : '') + ' aria-label="Votable"></td><td>' + esc(p.name) + (p.folder ? '<div class="why">' + esc(p.folder) + '</div>' : '') + '</td><td>' + (p.source === 'spotify' ? 'Spotify' : 'Rekordbox') + '</td><td class="num">' + p.count + '</td><td><select data-plg="' + esc(p.id) + '" aria-label="Genre">' + opts(p.genre) + '</select></td></tr>';
+    }).join('') : '<tr><td colspan="5" class="meta">No playlists yet. Connect Spotify or import Rekordbox under Library and sources.</td></tr>';
+  }
+
+  // ----- settings form -----
+  function field(label, name, val, type, extra) {
+    return '<label>' + label + '<input name="' + name + '" type="' + (type || 'text') + '" value="' + esc(val) + '"' + (extra || '') + '></label>';
+  }
+  function drawSettings() {
+    settingsDrawn = true;
+    var s = S.dj.settings;
+    var genreChecks = S.dj.allGenres.map(function (g) {
+      return '<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="g:' + esc(g) + '"' + (s.enabledGenres.indexOf(g) >= 0 ? ' checked' : '') + '> ' + esc(g) + '</label>';
+    }).join('');
+    $('settingsForm').innerHTML =
+      '<fieldset><legend>Party</legend>' + field('Name on screens', 'partyName', s.partyName) + field('Wi‑Fi name (for the join QR)', 'wifi.ssid', s.wifi.ssid) + field('Wi‑Fi password', 'wifi.password', s.wifi.password, 'password') + field('Vote address override (blank = auto)', 'publicUrl', s.publicUrl) + '</fieldset>' +
+      '<fieldset><legend>Tempo curve</legend><label>Set length<select name="curve.lengthMin"><option value="120"' + (s.curve.lengthMin == 120 ? ' selected' : '') + '>2 hours</option><option value="180"' + (s.curve.lengthMin == 180 ? ' selected' : '') + '>3 hours</option></select></label>' +
+      field('Start BPM', 'curve.startBpm', s.curve.startBpm, 'number') + field('Peak BPM', 'curve.peakBpm', s.curve.peakBpm, 'number') + field('Final BPM', 'curve.endBpm', s.curve.endBpm, 'number') + '</fieldset>' +
+      '<fieldset><legend>Mixing</legend>' + field('Max pitch change %', 'mixing.maxPitchPct', s.mixing.maxPitchPct, 'number', ' step="0.5"') + field('Max BPM ahead of the curve', 'mixing.maxAheadBpm', s.mixing.maxAheadBpm, 'number') + field('Max BPM behind the curve', 'mixing.maxBehindBpm', s.mixing.maxBehindBpm, 'number') +
+      '<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:10px"><input type="checkbox" name="mixing.keyLock"' + (s.mixing.keyLock ? ' checked' : '') + '> Key lock (Master Tempo) on</label>' +
+      field('Vote weight', 'weights.votes', s.weights.votes, 'number', ' step="0.05"') + field('Key weight', 'weights.key', s.weights.key, 'number', ' step="0.05"') + field('Tempo weight', 'weights.tempo', s.weights.tempo, 'number', ' step="0.05"') + '</fieldset>' +
+      '<fieldset><legend>Votes</legend>' + field('Votes per phone', 'voting.maxTokens', s.voting.maxTokens, 'number') + field('Minutes to regain a vote', 'voting.regenMin', s.voting.regenMin, 'number') + field('Vote half life (min)', 'voting.halfLifeMin', s.voting.halfLifeMin, 'number') + '</fieldset>' +
+      '<fieldset><legend>Genres tonight</legend>' + genreChecks + field('Lead needed (pts)', 'genreRule.leadPts', s.genreRule.leadPts, 'number') + field('Held for (min)', 'genreRule.holdMin', s.genreRule.holdMin, 'number') + field('Gap between switches (min)', 'genreRule.gapMin', s.genreRule.gapMin, 'number') +
+      '<label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:10px"><input type="checkbox" name="genreRule.resetOnSwitch"' + (s.genreRule.resetOnSwitch ? ' checked' : '') + '> Reset genre votes after a switch</label></fieldset>' +
+      '<fieldset><legend>Chat</legend><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="chat.enabled"' + (s.chat.enabled ? ' checked' : '') + '> Chat on</label>' + field('Delay before the TV shows it (s)', 'chat.delaySec', s.chat.delaySec, 'number') + field('Blocked words (comma separated)', 'chat.banned', s.chat.banned.join(', ')) + '</fieldset>' +
+      '<fieldset><legend>Keys and access</legend>' + field('Console PIN', 'pin', s.pin, 'text', ' inputmode="numeric"') + field('Spotify Client ID', 'spotifyClientId', s.spotifyClientId) + field('GetSongBPM API key (optional)', 'getSongBpmKey', s.getSongBpmKey) +
+      '<p class="why">Bridge token for bridge/ and mcp/: <code>' + esc(s.bridgeToken) + '</code></p></fieldset>';
+  }
+  function readSettings() {
+    var f = $('settingsForm');
+    var out = { wifi: {}, curve: {}, mixing: {}, weights: {}, voting: {}, genreRule: {}, chat: {} };
+    var els = f.querySelectorAll('input,select');
+    var enabled = [];
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var n = el.name;
+      if (n.indexOf('g:') === 0) { if (el.checked) enabled.push(n.slice(2)); continue; }
+      var v = el.type === 'checkbox' ? el.checked : el.type === 'number' || el.tagName === 'SELECT' && n === 'curve.lengthMin' ? Number(el.value) : el.value;
+      if (n === 'chat.banned') v = el.value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+      var parts = n.split('.');
+      if (parts.length === 2) out[parts[0]][parts[1]] = v; else out[n] = v;
+    }
+    out.enabledGenres = enabled;
+    return out;
+  }
+
+  // ----- events -----
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('button,[data-combine]');
+    if (!el) return;
+    if (el.hasAttribute('data-play')) post('/api/dj/playing', { trackId: el.getAttribute('data-play') }, 'Now playing updated');
+    else if (el.hasAttribute('data-lock')) post('/api/dj/next', { trackId: el.getAttribute('data-lock') }, 'Locked as up next');
+    else if (el.hasAttribute('data-unlock')) post('/api/dj/next', { trackId: null });
+    else if (el.hasAttribute('data-switch')) post('/api/dj/genre', { genre: el.getAttribute('data-switch') || null }, el.getAttribute('data-switch') ? 'Switched to ' + el.getAttribute('data-switch') : 'Genre cleared');
+    else if (el.hasAttribute('data-hide')) post('/api/dj/chat/hide', { id: el.getAttribute('data-hide') });
+    else if (el.hasAttribute('data-mute')) post('/api/dj/mute', { deviceId: el.getAttribute('data-mute') }, 'Muted that phone');
+    else if (el.hasAttribute('data-combine')) post('/api/dj/settings', { combine: el.getAttribute('data-combine') });
+    else if (el.hasAttribute('data-save')) {
+      var id = el.getAttribute('data-save');
+      var row = el.closest('tr');
+      post('/api/dj/track', { id: id, bpm: row.querySelector('[data-bpm]').value, key: row.querySelector('[data-key]').value }, 'Saved', searchLib);
+    } else if (el.hasAttribute('data-tab')) {
+      var t = el.getAttribute('data-tab');
+      var tabs = document.querySelectorAll('[data-tab]');
+      for (var i = 0; i < tabs.length; i++) tabs[i].setAttribute('aria-selected', tabs[i] === el ? 'true' : 'false');
+      ['playlists', 'library', 'settings'].forEach(function (x) { $('t-' + x).classList.toggle('hidden', x !== t); });
+      if (t === 'library') searchLib();
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (el.hasAttribute('data-src')) { var p = { sources: {} }; p.sources[el.getAttribute('data-src')] = el.checked; post('/api/dj/settings', p); }
+    else if (el.id === 'sFollow') post('/api/dj/settings', { followGenre: el.checked });
+    else if (el.id === 'sFreeze') post('/api/dj/settings', { freeze: el.checked }, el.checked ? 'Track votes frozen' : 'Track votes open');
+    else if (el.hasAttribute('data-plv')) post('/api/dj/playlist', { id: el.getAttribute('data-plv'), votable: el.checked });
+    else if (el.hasAttribute('data-plg')) post('/api/dj/playlist', { id: el.getAttribute('data-plg'), genre: el.value || null });
+    else if (el.id === 'rbFile' && el.files[0]) {
+      Live.toast('Importing…');
+      var reader = new FileReader();
+      reader.onload = function () { post('/api/dj/import/rekordbox-xml', reader.result, null, function (j) { if (j.ok) Live.toast('Imported ' + j.tracks + ' tracks, ' + j.playlists + ' playlists'); }); };
+      reader.readAsText(el.files[0]);
+    }
+  });
+  $('startSet').addEventListener('click', function () { post('/api/dj/start', {}, 'Set clock started'); });
+  $('saveSettings').addEventListener('click', function () { post('/api/dj/settings', readSettings(), 'Settings saved', function () { settingsDrawn = false; }); });
+  $('resetNight').addEventListener('click', function () {
+    var b = $('resetNight');
+    if (b.getAttribute('data-armed')) { b.removeAttribute('data-armed'); b.textContent = 'Reset the night (votes, chat, history)'; post('/api/dj/reset', {}, 'Night reset'); }
+    else { b.setAttribute('data-armed', '1'); b.textContent = 'Tap again to confirm reset'; }
+  });
+  $('logout').addEventListener('click', function () { post('/api/dj/logout', {}, null, showLogin); });
+  $('spSync').addEventListener('click', function () { Live.toast('Loading playlists…'); post('/api/dj/spotify/sync', {}, null, function (j) { if (j.ok) Live.toast('Loaded ' + j.playlists + ' playlists, ' + j.tracks + ' tracks'); }); });
+  $('spOff').addEventListener('click', function () { post('/api/dj/spotify/disconnect', {}, 'Spotify disconnected'); });
+  $('lookup').addEventListener('click', function () { Live.toast('Looking up, this takes a moment…'); post('/api/dj/lookup-missing', {}, null, function (j) { if (j.ok) Live.toast('Found ' + j.found + ' of ' + j.checked); }); });
+
+  var libTimer = null;
+  $('libQ').addEventListener('input', function () { clearTimeout(libTimer); libTimer = setTimeout(searchLib, 250); });
+  function searchLib() {
+    Live.api('GET', '/api/dj/library?q=' + encodeURIComponent($('libQ').value), undefined, function (j) {
+      $('libRows').innerHTML = (j.tracks || []).map(function (t) {
+        return '<tr><td>' + Live.trackLine(t) + (t.inPool ? ' <span class="tag g">Open for votes</span>' : '') + '</td>' +
+          '<td><input data-bpm value="' + esc(t.bpm || '') + '" style="width:90px" inputmode="decimal" aria-label="BPM"></td>' +
+          '<td><input data-key value="' + esc(t.key || '') + '" style="width:80px" aria-label="Key"></td>' +
+          '<td>' + (t.source === 'spotify' ? 'Spotify' : 'Rekordbox') + (t.estimated ? ' <span class="tag y">est.</span>' : '') + '</td>' +
+          '<td class="nowrap"><button class="small ghost" data-save="' + esc(t.id) + '">Save</button> <button class="small" data-play="' + esc(t.id) + '">Playing now</button></td></tr>';
+      }).join('') || '<tr><td colspan="5" class="meta">No tracks match.</td></tr>';
+    });
+  }
+})();

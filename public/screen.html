@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crowd DJ screen</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+/* Built for a TV browser: flexbox only, sizes in vw so it scales from 720p to 4K */
+html,body{height:100%;overflow:hidden;font-size:1.15vw}
+body{display:flex;flex-direction:column;padding:1.6vw 2vw;background:radial-gradient(ellipse at 20% 0%,#3a1622 0%,var(--bg) 60%)}
+.top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1vw}
+.top h1{font-size:2.4vw}
+.wrap{flex:1;display:flex;min-height:0}
+.left{flex:1.55;display:flex;flex-direction:column;margin-right:1.6vw;min-height:0}
+.right{flex:1;display:flex;flex-direction:column;min-height:0}
+.box{background:rgba(34,18,26,.92);border:1px solid var(--line);border-radius:1vw;padding:1.1vw 1.3vw;margin-bottom:1.2vw}
+.label{font-size:.95rem;color:var(--dim);margin-bottom:.5vw;font-weight:600}
+.np-title{font-size:3rem;font-weight:800;line-height:1.05}
+.np-artist{font-size:1.6rem;color:var(--dim);margin-top:.3vw}
+.next-title{font-size:1.9rem;font-weight:800}
+.chips{margin-top:.6vw}
+.chip{display:inline-block;background:var(--panel2);border-radius:99px;padding:.15vw .8vw;margin-right:.5vw;font-size:1rem;font-weight:600}
+.vrow{display:flex;align-items:center;margin:.55vw 0}
+.vrow .t{flex:1;min-width:0}
+.vrow .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow .cnt{width:3.5vw;text-align:right;font-weight:800;font-size:1.4rem}
+.vbar{height:.5vw;border-radius:.3vw;background:var(--acc);margin-top:.3vw}
+.vbar.d{background:#6b4652}
+.qrs{display:flex}
+.qr{background:#fff;border-radius:.6vw;padding:.4vw;width:9vw;height:9vw;flex:none}
+.qr svg{width:100%;height:100%;display:block}
+.qrtext{margin-left:1vw;margin-right:1.6vw;font-size:1.05rem}
+.qrtext b{font-size:1.3rem;display:block}
+.chat{flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+#chat{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;min-height:0;-webkit-mask-image:linear-gradient(transparent,#000 22%);mask-image:linear-gradient(transparent,#000 22%)}
+.msg{font-size:1.25rem;margin-top:.45vw}
+.msg b{color:var(--warn)}
+.foot{display:flex;align-items:center;font-size:1rem;color:var(--dim)}
+.prog{flex:1;height:.4vw;background:var(--line);border-radius:.2vw;margin:0 1vw;overflow:hidden}
+.prog div{height:100%;background:var(--acc)}
+.off{position:fixed;top:1vw;right:1vw;font-size:1rem}
+</style>
+</head>
+<body>
+<div class="top"><h1 id="party">Crowd DJ</h1><div class="dim" id="genreLine" style="font-size:1.4rem"></div></div>
+<div class="wrap">
+  <div class="left">
+    <div class="box">
+      <div class="label">Now playing</div>
+      <div class="np-title" id="npTitle">Waiting for the first track</div>
+      <div class="np-artist" id="npArtist"></div>
+      <div class="chips" id="npChips"></div>
+    </div>
+    <div class="box">
+      <div class="label" id="nextLabel">Up next</div>
+      <div class="next-title" id="nextTitle">To be decided</div>
+      <div class="np-artist" id="nextArtist" style="font-size:1.3rem"></div>
+    </div>
+    <div class="box" style="flex:1;overflow:hidden;margin-bottom:0">
+      <div class="label">Crowd votes</div>
+      <div id="board"></div>
+    </div>
+  </div>
+  <div class="right">
+    <div class="box qrs">
+      <div id="wifiWrap" class="qrs hidden"><div class="qr" id="qrWifi"></div><div class="qrtext"><b>1. Join Wi‑Fi</b><span id="wifiName"></span></div></div>
+      <div class="qr" id="qrVote"></div><div class="qrtext"><b id="voteStep">Scan to vote</b><span class="dim" id="voteUrl"></span></div>
+    </div>
+    <div class="box">
+      <div class="label">Genre vote</div>
+      <div id="genres"></div>
+    </div>
+    <div class="box chat" style="margin-bottom:0">
+      <div class="label">Chat <span class="pulse" style="color:var(--acc)">●</span></div>
+      <div id="chat"></div>
+    </div>
+  </div>
+</div>
+<div class="foot" style="margin-top:1vw"><span id="target"></span><div class="prog"><div id="progBar" style="width:0"></div></div><span id="progText"></span></div>
+<div class="off tag r hidden" id="offline">Reconnecting…</div>
+<script src="/static/live.js"></script>
+<script>
+(function () {
+  var esc = Live.esc;
+  function $(id) { return document.getElementById(id); }
+  function render(S) {
+    $('party').textContent = S.settings.partyName || 'Crowd DJ';
+    var g = S.genre;
+    $('genreLine').textContent = g.active ? 'Playing ' + g.active : '';
+    if (S.nowPlaying) {
+      var t = S.nowPlaying.track;
+      $('npTitle').textContent = t.title;
+      $('npArtist').textContent = t.artist;
+      var chips = [];
+      if (S.nowPlaying.playBpm) chips.push(Math.round(S.nowPlaying.playBpm) + ' BPM');
+      if (S.nowPlaying.playKey) chips.push(S.nowPlaying.playKey);
+      if (t.source === 'spotify') chips.push('Spotify');
+      $('npChips').innerHTML = chips.map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('');
+    }
+    if (S.upNext) {
+      $('nextLabel').textContent = S.upNext.locked ? 'Up next' : 'Likely next';
+      $('nextTitle').textContent = S.upNext.track.title;
+      $('nextArtist').textContent = S.upNext.track.artist + (Live.keyTag(S.upNext.track) ? ' · ' + Live.keyTag(S.upNext.track) : '');
+    } else {
+      $('nextTitle').textContent = 'To be decided';
+      $('nextArtist').textContent = '';
+    }
+    var max = 1;
+    for (var i = 0; i < S.board.length; i++) if (S.board[i].votes > max) max = S.board[i].votes;
+    $('board').innerHTML = S.board.slice(0, 7).map(function (it, i) {
+      return '<div class="vrow"><div class="t"><div style="font-size:1.45rem;font-weight:700">' + esc(it.track.title) + '</div><div class="dim">' + esc(it.track.artist) + ' &nbsp;' + Live.statusTag(it) + '</div><div class="vbar' + (i ? ' d' : '') + '" style="width:' + (100 * it.votes) / max + '%"></div></div><div class="cnt">' + it.votes + '</div></div>';
+    }).join('') || '<div class="dim" style="font-size:1.3rem">No votes yet. Scan the code and pick a track.</div>';
+    var gm = 1;
+    for (var k = 0; k < g.rows.length; k++) if (g.rows[k].n > gm) gm = g.rows[k].n;
+    $('genres').innerHTML = g.rows.slice(0, 5).map(function (r, i) {
+      return '<div class="vrow"><div class="t"><div style="font-size:1.25rem">' + esc(r.genre) + (r.genre === g.active ? ' <span class="tag g">Playing</span>' : '') + '</div><div class="vbar' + (i ? ' d' : '') + '" style="width:' + Math.max(1, (100 * r.n) / gm) + '%"></div></div><div class="cnt" style="font-size:1.15rem">' + r.pct + '%</div></div>';
+    }).join('');
+    $('chat').innerHTML = S.chat.slice(-6).map(function (m) { return '<div class="msg"><b>' + esc(m.name) + '</b> ' + esc(m.text) + '</div>'; }).join('') || '<div class="dim">Say hello from your phone.</div>';
+    if (S.qrVote) $('qrVote').innerHTML = S.qrVote;
+    $('voteUrl').textContent = S.voteUrl.replace(/^https?:\/\//, '');
+    $('wifiWrap').classList.toggle('hidden', !S.qrWifi);
+    if (S.qrWifi) { $('qrWifi').innerHTML = S.qrWifi; $('wifiName').textContent = S.wifiName; $('voteStep').textContent = '2. Scan to vote'; }
+    $('target').textContent = S.startedAt ? 'Target ' + Math.round(S.target) + ' BPM' : 'Set not started';
+    var f = Math.min(1, S.setFraction || 0);
+    $('progBar').style.width = (f * 100).toFixed(1) + '%';
+    $('progText').textContent = S.startedAt ? Math.round(f * 100) + '% through the set' : '';
+  }
+  Live.connect('screen', function (S) { $('offline').classList.add('hidden'); render(S); }, function (ok) { $('offline').classList.toggle('hidden', ok); });
+})();
+</script>
+</body>
+</html>

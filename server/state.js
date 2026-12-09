@@ -1,0 +1,519 @@
+// Central state: settings, library, votes, genre vote, chat and the running set.
+// Persisted to data/state.json so a restart mid-party loses nothing.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { rank, findBridge, transition, targetBpm, defaultCurve, keyLabel, parseKey, genreTarget } from './engine.js';
+import { trackGenres, guessGenre, enrichFromRekordbox } from './library.js';
+
+export const ALL_GENRES = ['House', 'Deep House', 'Tech House', 'Techno', 'DnB', 'Latino', 'Groove House', 'Disco'];
+
+export function defaultSettings() {
+  return {
+    pin: String(crypto.randomInt(1000, 10000)),
+    bridgeToken: crypto.randomBytes(12).toString('hex'),
+    publicUrl: '',
+    wifi: { ssid: '', password: '', type: 'WPA' },
+    sources: { playlists: true, genres: true, openSpotify: false },
+    combine: 'either',
+    followGenre: true,
+    freeze: false,
+    genreShortlist: [...ALL_GENRES],
+    enabledGenres: [...ALL_GENRES],
+    genreRule: { leadPts: 10, holdMin: 2, gapMin: 10, resetOnSwitch: true, minVotes: 2 },
+    voting: { maxTokens: 2, regenMin: 5, halfLifeMin: 15 },
+    curve: { lengthMin: 180, startBpm: 112, peakBpm: 126, endBpm: 124 },
+    mixing: { maxPitchPct: 6, keyLock: true, tempoSigma: 3, maxAheadBpm: 5, maxBehindBpm: 8 },
+    weights: { votes: 0.5, key: 0.25, tempo: 0.2, fresh: 0.05 },
+    chat: { enabled: true, delaySec: 2, banned: [] },
+    spotifyClientId: '',
+    getSongBpmKey: '',
+    partyName: 'Friday at yours',
+  };
+}
+
+function emptyData() {
+  return {
+    settings: defaultSettings(),
+    library: { tracks: [], playlists: [], importedAt: null },
+    session: { startedAt: null, nowPlaying: null, upNext: null, history: [], activeGenre: null, lastSwitchAt: null, leader: null, leaderSince: null },
+    votes: [],
+    genreVotes: {},
+    chat: [],
+    devices: {},
+  };
+}
+
+function deepMerge(base, patch) {
+  if (Array.isArray(patch) || typeof patch !== 'object' || patch === null) return patch;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(patch)) {
+    out[k] = v && typeof v === 'object' && !Array.isArray(v) && base && typeof base[k] === 'object' ? deepMerge(base[k], v) : v;
+  }
+  return out;
+}
+
+const NAME_MAX = 20;
+const CHAT_MAX = 200;
+const CHAT_KEEP = 300;
+const CHAT_GAP_MS = 3000;
+
+export class Store {
+  constructor(file) {
+    this.file = file;
+    this.listeners = new Set();
+    this.d = emptyData();
+    this.trackById = new Map();
+    if (file && fs.existsSync(file)) {
+      try {
+        const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+        this.d = deepMerge(emptyData(), saved);
+        this.d.settings = deepMerge(defaultSettings(), saved.settings || {});
+        if (saved.settings?.pin) this.d.settings.pin = saved.settings.pin;
+        if (saved.settings?.bridgeToken) this.d.settings.bridgeToken = saved.settings.bridgeToken;
+      } catch (e) {
+        console.error('Could not read saved state, starting fresh:', e.message);
+      }
+    }
+    this.reindex();
+    this.saveTimer = null;
+    this.save();
+  }
+
+  // ---------- persistence and change events ----------
+  reindex() {
+    this.trackById = new Map(this.d.library.tracks.map((t) => [t.id, t]));
+  }
+
+  save() {
+    if (!this.file) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      const tmp = `${this.file}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.d));
+      fs.renameSync(tmp, this.file);
+    }, 500);
+  }
+
+  changed() {
+    this.save();
+    for (const fn of this.listeners) fn();
+  }
+
+  onChange(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  get settings() {
+    return this.d.settings;
+  }
+
+  // ---------- devices and vote tokens ----------
+  device(id) {
+    const s = this.settings.voting;
+    let dev = this.d.devices[id];
+    if (!dev) dev = this.d.devices[id] = { name: '', tokens: s.maxTokens, lastRegen: Date.now(), muted: false, lastChat: 0 };
+    const regenMs = s.regenMin * 60000;
+    const now = Date.now();
+    if (dev.tokens >= s.maxTokens) {
+      dev.tokens = s.maxTokens;
+      dev.lastRegen = now;
+    } else {
+      const n = Math.floor((now - dev.lastRegen) / regenMs);
+      if (n > 0) {
+        dev.tokens = Math.min(s.maxTokens, dev.tokens + n);
+        dev.lastRegen += n * regenMs;
+        if (dev.tokens >= s.maxTokens) dev.lastRegen = now;
+      }
+    }
+    return dev;
+  }
+
+  setName(deviceId, name) {
+    const clean = String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, NAME_MAX);
+    this.device(deviceId).name = clean;
+    this.changed();
+    return { ok: true, name: clean };
+  }
+
+  // ---------- library ----------
+  importRekordbox({ tracks, playlists }) {
+    const keep = this.d.library.tracks.filter((t) => t.source !== 'rekordbox');
+    const oldPl = new Map(this.d.library.playlists.map((p) => [p.id, p]));
+    const rbPl = playlists.map((p) => this.mergePlaylist(p, oldPl.get(p.id)));
+    const otherPl = this.d.library.playlists.filter((p) => p.source !== 'rekordbox');
+    this.d.library.tracks = [...tracks, ...keep];
+    this.d.library.playlists = [...rbPl, ...otherPl];
+    enrichFromRekordbox(keep.filter((t) => t.source === 'spotify'), tracks);
+    this.d.library.importedAt = Date.now();
+    this.reindex();
+    this.changed();
+    return { tracks: tracks.length, playlists: playlists.length };
+  }
+
+  importSpotify({ tracks, playlists }) {
+    const rb = this.d.library.tracks.filter((t) => t.source === 'rekordbox');
+    const requested = this.d.library.tracks.filter((t) => t.source === 'spotify' && t.requested);
+    const existing = new Map(this.d.library.tracks.filter((t) => t.source === 'spotify').map((t) => [t.id, t]));
+    const merged = tracks.map((t) => {
+      const old = existing.get(t.id);
+      // Keep manual edits and earlier lookups
+      return old && (old.bpmSource === 'manual' || old.bpmSource === 'getsongbpm') ? { ...t, bpm: old.bpm, key: old.key, estimated: old.estimated, bpmSource: old.bpmSource } : t;
+    });
+    const ids = new Set(merged.map((t) => t.id));
+    enrichFromRekordbox(merged, rb);
+    const oldPl = new Map(this.d.library.playlists.map((p) => [p.id, p]));
+    const spPl = playlists.map((p) => this.mergePlaylist(p, oldPl.get(p.id)));
+    this.d.library.tracks = [...rb, ...merged, ...requested.filter((t) => !ids.has(t.id))];
+    this.d.library.playlists = [...this.d.library.playlists.filter((p) => p.source !== 'spotify'), ...spPl];
+    this.reindex();
+    this.changed();
+    return { tracks: merged.length, playlists: playlists.length };
+  }
+
+  mergePlaylist(p, old) {
+    return {
+      ...p,
+      votable: old ? old.votable : false,
+      genre: old ? old.genre : guessGenre(p.name, this.settings.genreShortlist),
+    };
+  }
+
+  addRequestedTrack(t) {
+    if (this.trackById.has(t.id)) return this.trackById.get(t.id);
+    const track = { ...t, requested: true };
+    enrichFromRekordbox([track], this.d.library.tracks.filter((x) => x.source === 'rekordbox'));
+    this.d.library.tracks.push(track);
+    this.trackById.set(track.id, track);
+    return track;
+  }
+
+  editTrack(id, { bpm, key }) {
+    const t = this.trackById.get(id);
+    if (!t) return { ok: false, error: 'Unknown track' };
+    if (bpm !== undefined) t.bpm = bpm ? Number(bpm) : null;
+    if (key !== undefined) {
+      const k = parseKey(key);
+      t.key = k ? keyLabel(k) : null;
+    }
+    t.estimated = false;
+    t.bpmSource = 'manual';
+    this.changed();
+    return { ok: true };
+  }
+
+  setPlaylist(id, patch) {
+    const p = this.d.library.playlists.find((x) => x.id === id);
+    if (!p) return { ok: false, error: 'Unknown playlist' };
+    if ('votable' in patch) p.votable = !!patch.votable;
+    if ('genre' in patch) p.genre = patch.genre || null;
+    this.changed();
+    return { ok: true };
+  }
+
+  // ---------- pool ----------
+  genresOf(track) {
+    return trackGenres(track, this.d.library.playlists, this.settings.genreShortlist);
+  }
+
+  inPool(track) {
+    const s = this.settings;
+    if (track.requested) return !!s.sources.openSpotify;
+    const enabled = new Set(s.enabledGenres);
+    const genres = this.genresOf(track);
+    const inPl = s.sources.playlists ? this.d.library.playlists.some((p) => p.votable && p.trackIds.includes(track.id)) : null;
+    const inGn = s.sources.genres ? genres.some((g) => enabled.has(g)) : null;
+    let ok;
+    if (inPl === null && inGn === null) ok = false;
+    else if (inPl === null) ok = inGn;
+    else if (inGn === null) ok = inPl;
+    else if (s.combine === 'playlists') ok = inPl;
+    else if (s.combine === 'genres') ok = inGn;
+    else if (s.combine === 'both') ok = inPl && inGn;
+    else ok = inPl || inGn;
+    if (ok && s.followGenre && this.d.session.activeGenre) ok = genres.includes(this.d.session.activeGenre);
+    return ok;
+  }
+
+  pool() {
+    return this.d.library.tracks.filter((t) => this.inPool(t));
+  }
+
+  searchPool(q, limit = 40) {
+    const n = String(q || '').toLowerCase().trim();
+    const played = new Set(this.d.session.history.map((h) => h.trackId));
+    const res = [];
+    for (const t of this.pool()) {
+      if (played.has(t.id)) continue;
+      if (n && !(`${t.title} ${t.artist}`.toLowerCase().includes(n))) continue;
+      res.push(t);
+      if (res.length >= limit) break;
+    }
+    return res;
+  }
+
+  // ---------- votes ----------
+  decayedVotes() {
+    const half = this.settings.voting.halfLifeMin * 60000;
+    const now = Date.now();
+    const m = new Map();
+    for (const v of this.d.votes) m.set(v.trackId, (m.get(v.trackId) || 0) + 0.5 ** ((now - v.t) / half));
+    return m;
+  }
+
+  rawVotes() {
+    const m = new Map();
+    for (const v of this.d.votes) m.set(v.trackId, (m.get(v.trackId) || 0) + 1);
+    return m;
+  }
+
+  vote(deviceId, trackId) {
+    if (this.settings.freeze) return { ok: false, error: 'Track voting is paused by the DJ' };
+    const track = this.trackById.get(trackId);
+    if (!track || !this.inPool(track)) return { ok: false, error: 'That track is not open for votes right now' };
+    if (this.d.session.history.some((h) => h.trackId === trackId)) return { ok: false, error: 'Already played tonight' };
+    if (this.d.votes.some((v) => v.trackId === trackId && v.deviceId === deviceId)) return { ok: false, error: 'You already voted for this one' };
+    const dev = this.device(deviceId);
+    if (dev.tokens <= 0) return { ok: false, error: 'No votes left, more soon' };
+    if (dev.tokens === this.settings.voting.maxTokens) dev.lastRegen = Date.now();
+    dev.tokens -= 1;
+    this.d.votes.push({ trackId, deviceId, t: Date.now() });
+    this.changed();
+    return { ok: true };
+  }
+
+  genreVote(deviceId, genre) {
+    if (genre && !this.settings.enabledGenres.includes(genre)) return { ok: false, error: 'Not in tonight\'s genre list' };
+    if (genre) this.d.genreVotes[deviceId] = genre;
+    else delete this.d.genreVotes[deviceId];
+    this.updateLeader();
+    this.changed();
+    return { ok: true };
+  }
+
+  genreTally() {
+    const counts = Object.fromEntries(this.settings.enabledGenres.map((g) => [g, 0]));
+    let total = 0;
+    for (const g of Object.values(this.d.genreVotes)) {
+      if (g in counts) {
+        counts[g] += 1;
+        total += 1;
+      }
+    }
+    const rows = Object.entries(counts).map(([genre, n]) => ({ genre, n, pct: total ? Math.round((100 * n) / total) : 0 })).sort((a, b) => b.n - a.n);
+    return { rows, total };
+  }
+
+  updateLeader() {
+    const { rows, total } = this.genreTally();
+    const leader = total && rows[0].n > (rows[1]?.n || 0) ? rows[0].genre : null;
+    if (leader !== this.d.session.leader) {
+      this.d.session.leader = leader;
+      this.d.session.leaderSince = leader ? Date.now() : null;
+    }
+  }
+
+  genreStatus() {
+    const r = this.settings.genreRule;
+    const s = this.d.session;
+    const { rows, total } = this.genreTally();
+    const now = Date.now();
+    const lead = rows.length ? rows[0].pct - (rows[1]?.pct || 0) : 0;
+    const heldMin = s.leaderSince ? (now - s.leaderSince) / 60000 : 0;
+    const sinceSwitch = s.lastSwitchAt ? (now - s.lastSwitchAt) / 60000 : Infinity;
+    const ready = !!s.leader && s.leader !== s.activeGenre && total >= r.minVotes && lead >= r.leadPts && heldMin >= r.holdMin && sinceSwitch >= r.gapMin;
+    return { rows, total, leader: s.leader, leadPts: lead, heldMin, sinceSwitchMin: Number.isFinite(sinceSwitch) ? sinceSwitch : null, ready, active: s.activeGenre };
+  }
+
+  switchGenre(genre) {
+    this.d.session.activeGenre = genre || null;
+    this.d.session.lastSwitchAt = Date.now();
+    if (this.settings.genreRule.resetOnSwitch) this.d.genreVotes = {};
+    this.updateLeader();
+    this.changed();
+    return { ok: true };
+  }
+
+  // ---------- chat ----------
+  chat(deviceId, text) {
+    if (!this.settings.chat.enabled) return { ok: false, error: 'Chat is off' };
+    const dev = this.device(deviceId);
+    if (dev.muted) return { ok: true }; // muted devices see success but nothing shows
+    const now = Date.now();
+    if (now - dev.lastChat < CHAT_GAP_MS) return { ok: false, error: 'Slow down a little' };
+    let clean = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, CHAT_MAX);
+    if (!clean) return { ok: false, error: 'Empty message' };
+    for (const w of this.settings.chat.banned) {
+      if (!w) continue;
+      const re = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      clean = clean.replace(re, (m) => '*'.repeat(m.length));
+    }
+    dev.lastChat = now;
+    this.d.chat.push({ id: crypto.randomBytes(5).toString('hex'), deviceId, name: dev.name || 'Guest', text: clean, t: now, hidden: false });
+    if (this.d.chat.length > CHAT_KEEP) this.d.chat.splice(0, this.d.chat.length - CHAT_KEEP);
+    this.changed();
+    return { ok: true };
+  }
+
+  hideChat(id) {
+    const m = this.d.chat.find((c) => c.id === id);
+    if (m) m.hidden = true;
+    this.changed();
+    return { ok: true };
+  }
+
+  muteDevice(deviceId, muted = true) {
+    this.device(deviceId).muted = muted;
+    if (muted) for (const c of this.d.chat) if (c.deviceId === deviceId) c.hidden = true;
+    this.changed();
+    return { ok: true };
+  }
+
+  // ---------- the set ----------
+  setFraction() {
+    const s = this.d.session;
+    if (!s.startedAt) return 0;
+    return (Date.now() - s.startedAt) / (this.settings.curve.lengthMin * 60000);
+  }
+
+  curve() {
+    return defaultCurve(this.settings.curve);
+  }
+
+  target() {
+    return genreTarget(targetBpm(this.curve(), this.setFraction()), this.d.session.activeGenre);
+  }
+
+  startSet() {
+    this.d.session.startedAt = Date.now();
+    this.changed();
+    return { ok: true };
+  }
+
+  current() {
+    const np = this.d.session.nowPlaying;
+    if (!np) return null;
+    const t = this.trackById.get(np.trackId);
+    return t ? { ...t, playBpm: np.playBpm, playKey: np.playKey } : null;
+  }
+
+  mixOpts() {
+    const m = this.settings.mixing;
+    return { maxPitch: m.maxPitchPct / 100, keyLock: m.keyLock, tempoSigma: m.tempoSigma, maxAhead: m.maxAheadBpm, maxBehind: m.maxBehindBpm };
+  }
+
+  lockNext(trackId) {
+    if (trackId && !this.trackById.has(trackId)) return { ok: false, error: 'Unknown track' };
+    this.d.session.upNext = trackId || null;
+    this.changed();
+    return { ok: true };
+  }
+
+  markPlaying(trackId) {
+    const t = this.trackById.get(trackId);
+    if (!t) return { ok: false, error: 'Unknown track' };
+    const prev = this.current();
+    const tr = transition(prev, t, this.mixOpts());
+    const playBpm = prev && tr.okTempo ? tr.playBpm : t.bpm;
+    const playKey = prev && tr.okTempo ? keyLabel(tr.effKey) : t.key;
+    if (!this.d.session.startedAt) this.d.session.startedAt = Date.now();
+    this.d.session.nowPlaying = { trackId, startedAt: Date.now(), playBpm: playBpm || null, playKey: playKey || null };
+    this.d.session.history.push({ trackId, t: Date.now() });
+    this.d.votes = this.d.votes.filter((v) => v.trackId !== trackId);
+    if (this.d.session.upNext === trackId) this.d.session.upNext = null;
+    this.changed();
+    return { ok: true };
+  }
+
+  /** Try to resolve now playing from the bridge, by Rekordbox id or artist and title. */
+  nowPlayingFromBridge({ rbId, title, artist }) {
+    let t = rbId ? this.trackById.get(`rb:${rbId}`) : null;
+    if (!t && title) {
+      const lt = String(title).toLowerCase();
+      const la = String(artist || '').toLowerCase();
+      t = this.d.library.tracks.find((x) => x.title.toLowerCase() === lt && (!la || x.artist.toLowerCase().includes(la)));
+    }
+    if (!t) return { ok: false, error: 'Track not in library' };
+    if (this.d.session.nowPlaying?.trackId === t.id) return { ok: true, unchanged: true };
+    return this.markPlaying(t.id);
+  }
+
+  resetNight() {
+    const keep = { settings: this.d.settings, library: this.d.library };
+    this.d = { ...emptyData(), ...keep };
+    this.d.library.tracks = this.d.library.tracks.filter((t) => !t.requested);
+    this.reindex();
+    this.changed();
+    return { ok: true };
+  }
+
+  // ---------- derived views ----------
+  compute() {
+    const now = Date.now();
+    const s = this.d.session;
+    const pool = this.pool();
+    const played = new Set(s.history.map((h) => h.trackId));
+    const current = this.current();
+    const target = this.target();
+    const decayed = this.decayedVotes();
+    const raw = this.rawVotes();
+    const recentArtists = s.history.slice(-3).map((h) => this.trackById.get(h.trackId)?.artist);
+    const active = s.activeGenre;
+    const genreJump = !!(active && current && !this.genresOf(current).includes(active));
+    const ranked = rank(pool, { current, target, votes: decayed, weights: this.settings.weights, opts: this.mixOpts(), played, recentArtists, genreJump });
+    const recs = ranked.slice(0, 15);
+    const mixableTop = ranked.filter((r) => r.mixable).slice(0, 3).map((r) => r.track.id);
+
+    // Crowd board: everything with votes, best first, with an honest status
+    const board = [];
+    for (const [id, n] of [...raw.entries()].sort((a, b) => (decayed.get(b[0]) || 0) - (decayed.get(a[0]) || 0))) {
+      const t = this.trackById.get(id);
+      if (!t || played.has(id)) continue;
+      const r = ranked.find((x) => x.track.id === id);
+      let status = 'later';
+      let bridge = null;
+      if (r && r.mixable) status = mixableTop.includes(id) ? 'soon' : 'mixable';
+      else if (r && r.pace) status = 'later';
+      else if (current && board.length < 6) {
+        const b = findBridge(current, t, pool.filter((p) => !played.has(p.id)), this.mixOpts());
+        if (b) {
+          status = 'bridge';
+          bridge = pub(b);
+        }
+      }
+      if (!current) status = 'soon';
+      board.push({ track: pub(t), votes: n, status, bridge, inPool: this.inPool(t) });
+      if (board.length >= 12) break;
+    }
+
+    const upNextId = s.upNext;
+    const suggested = ranked.find((r) => r.mixable);
+    const upNext = upNextId ? { track: pub(this.trackById.get(upNextId)), locked: true } : suggested ? { track: pub(suggested.track), locked: false } : null;
+
+    return {
+      now,
+      partyName: this.settings.partyName,
+      nowPlaying: current ? { track: pub(current), playBpm: s.nowPlaying.playBpm, playKey: s.nowPlaying.playKey, startedAt: s.nowPlaying.startedAt } : null,
+      upNext,
+      board,
+      recs,
+      target: Math.round(target * 10) / 10,
+      setFraction: this.setFraction(),
+      startedAt: s.startedAt,
+      curve: this.curve(),
+      genre: this.genreStatus(),
+      genreJump,
+      poolSize: pool.length,
+      history: s.history.slice(-20).map((h) => ({ t: h.t, track: pub(this.trackById.get(h.trackId)) })),
+    };
+  }
+}
+
+/** Public track fields (no file paths). */
+export function pub(t) {
+  if (!t) return null;
+  return { id: t.id, title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, source: t.source, estimated: !!t.estimated, requested: !!t.requested, art: t.art || null };
+}
