@@ -95,7 +95,7 @@ figure{margin:0}
 </header>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#curve">Tempo curve</a><a href="#arch">Architecture</a><a href="#rekordbox">Rekordbox link</a><a href="#engine">Selection engine</a><a href="#control">Pools and genre vote</a><a href="#spotify">Spotify</a><a href="#screens">Screens</a><a href="#market">Existing apps</a><a href="#stack">Tech stack</a><a href="#roadmap">Roadmap</a><a href="#risks">Risks</a><a href="#decide">Your decisions</a><a href="#sources">Sources</a>
+<a href="#curve">Tempo curve</a><a href="#arch">Architecture</a><a href="#rekordbox">Rekordbox link</a><a href="#engine">Selection engine</a><a href="#control">Pools and genre vote</a><a href="#spotify">Spotify</a><a href="#screens">Screens</a><a href="#market">Existing apps</a><a href="#hosting">Hosting</a><a href="#stack">Tech stack</a><a href="#roadmap">Roadmap</a><a href="#risks">Risks</a><a href="#decide">Your decisions</a><a href="#sources">Sources</a>
 </nav>
 
 <section class="band" id="curve">
@@ -141,7 +141,7 @@ figure{margin:0}
 <text x="686" y="258" font-size="13">read queue, lock next</text>
 </g>
 </svg>
-<figcaption class="cap">For a home setup the hub, bridge and MCP server all run on your Mac, so it costs nothing, nothing is public, and latency is tiny. The big screen is a browser on your TV (AirPlay or HDMI as a second display). The same code can move to a cloud host later if you ever want friends on mobile data. MCP is deliberately not in the real time path: it is a protocol for an AI assistant to call tools, which is ideal for "plan my set" or "why was this chosen?", but the live queue should run without it.</figcaption>
+<figcaption class="cap">For a home setup the hub, bridge and MCP server all run on your Mac, so it costs nothing, nothing is public, and latency is tiny. The big screen is your smart TV's own web browser pointed at <code>/screen</code>. The same code can move to a cloud host later if you ever want friends on mobile data. MCP is deliberately not in the real time path: it is a protocol for an AI assistant to call tools, which is ideal for "plan my set" or "why was this chosen?", but the live queue should run without it.</figcaption>
 </figure>
 <div class="grid2" style="margin-top:28px">
 <div class="card"><h3>Why not do it all through MCP?</h3><p>An MCP server only does something when an AI client calls it. Your live queue needs to update every few seconds whether or not Claude is open. So the dependable piece is a plain bridge service; the MCP server is a thin wrapper exposing the same functions (library search, now playing, current votes, suggest next, set tempo curve) so you can ask Claude things like "build me a 2 hour warm up from my house crate that ends at 124 BPM".</p></div>
@@ -302,7 +302,7 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 </ol>
 <div class="card">
 <h3>Pool sources now</h3>
-<p style="margin:0">Rekordbox playlists, Rekordbox genres, <b>your Spotify playlists</b>, and <b>open Spotify search</b>. The four combine modes apply across all of them, so "Both must match" can mean "my Spotify 'House bangers' playlist, but only tracks tagged Tech House". Open search has its own switch if you want friends limited to your playlists.</p>
+<p style="margin:0">Rekordbox playlists, Rekordbox genres, <b>your Spotify playlists</b>, and <b>open Spotify search</b>. The four combine modes apply across all of them, so "Both must match" can mean "my Spotify 'House bangers' playlist, but only tracks tagged Tech House". Open search has its own on/off switch on your DJ console, so you can open it up or limit friends to your playlists mid‑party.</p>
 </div>
 </div>
 </div>
@@ -350,11 +350,21 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 <div class="row"><span>Track Five<br><span class="tag r">Later tonight</span></span><button class="vbtn">Vote</button></div>
 <div style="margin-top:10px;color:var(--dim)">Tabs: Tracks · Genre vote · Chat · Name: Sam</div>
 </div>
-<h3 style="margin-top:24px">DJ console (tablet or second window)</h3>
+<h3 style="margin-top:24px">DJ console (your side, PIN protected)</h3>
+<p>Opened on the Mac or your phone at <code>/dj</code>; friends cannot reach it without the PIN. Every switch takes effect on friends' phones within a second.</p>
+<div class="card" style="margin-bottom:12px">
+<h4 style="margin:0 0 8px;font-size:15px">Sources (sample state)</h4>
+<div class="row"><span>Rekordbox playlists · 3 ticked</span><span class="tag g">On</span></div>
+<div class="row"><span>Rekordbox genres · House, Tech House</span><span class="tag g">On</span></div>
+<div class="row"><span>My Spotify playlists · 2 ticked</span><span class="tag g">On</span></div>
+<div class="row"><span>Open Spotify search</span><span class="tag r">Off</span></div>
+<div class="row" style="border:0"><span>Combine mode</span><b>Either</b></div>
+</div>
 <ul>
 <li>Top 5 mixable candidates with reasons ("8A→9A, +1.2 BPM, 30 votes")</li>
 <li>Confirm or override "up next"; mark now playing manually</li>
-<li>Tempo curve and weight sliders, crate selection</li>
+<li>Tempo curve, set length (2 or 3 hours) and weight sliders</li>
+<li>Genre vote shortlist, thresholds, "Switch to…" button; Follow genre and Freeze switches</li>
 <li>Chat moderation: hide message, mute device, word filter</li>
 </ul>
 </div>
@@ -376,6 +386,35 @@ E  energy fits phase (rising early, steady at peak)</code></pre>
 <tr><td>Thank You DJ</td><td>Repeat request = upvote</td><td>Yes</td><td>No</td><td>No</td><td>Tipping</td></tr>
 </tbody></table></div>
 <p class="cap">From app store and vendor listings, December 2026; features may have changed and I have not tested them. The gap worth building is the combination you described: harmonic and tempo aware ranking, a live big screen with chat, and a direct Rekordbox link. If you only wanted requests, buying Rekwest would be cheaper than building.</p>
+</div>
+</section>
+
+<section class="band" id="hosting">
+<div class="wrap">
+<h2>Hosting: keep the code on GitHub, run it on your Mac</h2>
+<div class="grid2">
+<div>
+<p>GitHub Pages only serves static files. It cannot run the live part: shared votes, chat, the queue engine, or the Spotify login (whose secret must stay on a server). It also cannot reach Rekordbox on your Mac. So GitHub is the right home for the <em>code</em>, and your Mac runs it.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Option</th><th>Live votes and chat</th><th>Cost</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>Run on your Mac (<code>npm start</code>), code in GitHub</td><td>Yes</td><td>Free</td><td><span class="tag g">Recommended</span></td></tr>
+<tr><td>GitHub Pages alone</td><td>No: static files only</td><td>Free</td><td><span class="tag r">Cannot work</span></td></tr>
+<tr><td>GitHub Pages plus a hosted database (Firebase or Supabase free tier)</td><td>Yes</td><td>Free tier</td><td><span class="tag y">Works, more moving parts; Mac still needed for Rekordbox</span></td></tr>
+</tbody></table></div>
+</div>
+<div>
+<h3>Party night checklist</h3>
+<ol>
+<li>Give the Mac a fixed IP in your router (a DHCP reservation, e.g. 192.168.1.50). TV browsers often cannot resolve <code>yourmac.local</code> names, so a fixed IP is the reliable choice.</li>
+<li>Open Rekordbox, then run <code>npm start</code>. One command starts the hub, bridge and MCP server.</li>
+<li>On the TV browser, open <code>http://192.168.1.50:3000/screen</code> once and bookmark it. Turn off the TV's screen saver or eco dimming.</li>
+<li>The screen shows two QR codes: join Wi‑Fi, then open the vote page.</li>
+<li>Open <code>/dj</code> on your phone or the Mac, enter your PIN, set sources and genres.</li>
+</ol>
+<p class="cap">Smart TV browsers (Samsung Tizen, LG webOS) run older browser engines, so the screen page is kept simple: no heavy libraries, and a fallback if the live connection drops.</p>
+</div>
+</div>
 </div>
 </section>
 
@@ -447,8 +486,8 @@ plan_set(start_bpm, end_bpm, minutes, crate)   find_bridge(from_id, to_id)</code
 <li><strong>Set length:</strong> <span class="tag g">Answered</span> 2 to 3 hours; curve rescales.</li>
 <li><strong>Spotify:</strong> <span class="tag g">Answered</span> works in your Rekordbox via the FLX4; home use only.</li>
 <li><strong>Hosting:</strong> <span class="tag g">Answered</span> local on your Mac.</li>
-<li><strong>Open Spotify search</strong> for friends, or only your Spotify playlists?</li>
-<li><strong>Big screen:</strong> TV via AirPlay, HDMI, or a smart TV browser?</li>
+<li><strong>Spotify scope:</strong> <span class="tag g">Answered</span> both, switchable live from the DJ console.</li>
+<li><strong>Big screen:</strong> <span class="tag g">Answered</span> TV's own browser, Mac hosts, code on GitHub.</li>
 </ol>
 </div>
 <div class="card">
