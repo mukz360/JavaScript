@@ -14,8 +14,8 @@ No npm packages are needed: it runs on plain Node.js 18 or newer.
 ## Try it in two minutes (demo data)
 
 ```bash
-git clone https://github.com/mukz360/JavaScript.git crowd-dj
-cd crowd-dj
+git clone https://github.com/mukz360/djparty.git
+cd djparty
 git checkout claude/dj-queue-voting-app-ha6cuv
 npm run demo
 ```
@@ -151,7 +151,7 @@ A bridge or script can also push decks directly: `POST /api/bridge/decks` with `
 ```json
 "crowd-dj": {
   "command": "node",
-  "args": ["/full/path/to/crowd-dj/mcp/server.js"],
+  "args": ["/full/path/to/djparty/mcp/server.js"],
   "env": { "CROWD_DJ_URL": "http://127.0.0.1:3000", "CROWD_DJ_TOKEN": "your bridge token" }
 }
 ```
