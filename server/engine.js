@@ -152,9 +152,13 @@ export function rank(cands, ctx) {
     // Keep the night in order: tracks well ahead of (or behind) the curve wait their turn
     let pace = null;
     if (variant && ctx.target && !t.jump) {
-      const ahead = variant - ctx.target;
-      if (ahead > (ctx.opts?.maxAhead ?? 5)) pace = 'too fast for now';
-      else if (ahead < -(ctx.opts?.maxBehind ?? 8)) pace = 'too slow for now';
+      // Measure against the curve, but never punish staying near what is already playing
+      // (if the floor is already faster than the curve, holding that tempo is fine)
+      const cur = ctx.current ? ctx.current.playBpm || ctx.current.bpm : null;
+      const hi = cur ? Math.max(ctx.target, cur) : ctx.target;
+      const lo = cur ? Math.min(ctx.target, cur) : ctx.target;
+      if (variant - hi > (ctx.opts?.maxAhead ?? 5)) pace = 'too fast for now';
+      else if (lo - variant > (ctx.opts?.maxBehind ?? 8)) pace = 'too slow for now';
       if (pace) t.ok = false;
     }
     const tempo = variant && ctx.target ? Math.exp(-(((variant - ctx.target) / sigma) ** 2)) : 0.5;

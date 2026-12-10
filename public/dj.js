@@ -57,6 +57,14 @@
         '<div class="acts" style="margin-top:4px">' + (t && !dk.live ? '<button class="small" data-deck-live="' + dk.n + '">Live now</button> ' : '') +
         (t ? '<button class="small ghost" data-deck-clear="' + dk.n + '">Clear</button>' : '') + '</div></div></div>';
     }).join('');
+    var liveDk = null, idleDk = null;
+    S.decks.forEach(function (dk) { if (dk.live) liveDk = dk; else idleDk = dk; });
+    var started = !!liveDk;
+    $('xfade').textContent = started ? 'Crossfaded ⇄' : 'Start decks';
+    $('xfadeBar').firstChild.textContent = $('xfade').textContent;
+    $('xfadeHint').innerHTML = started
+      ? (idleDk && idleDk.track ? 'Tap after mixing into <b>' + esc(idleDk.track.title) + '</b>. Deck ' + liveDk.n + ' then gets the next pick; change it with D' + liveDk.n + ' if you load something else.' : 'Load the next track on deck ' + (liveDk.n === 1 ? 2 : 1) + ' with its D button.')
+      : (S.nowPlaying ? 'Puts what is playing on Deck 1 and the next pick on Deck 2.' : 'Press D1 on the first track, then Start decks.');
     var feed = d.deckFeed || {};
     $('deckFeed').innerHTML = feed.lastAt && Date.now() - feed.lastAt < 30000 ? '<span class="tag g">rkbx_link connected</span> Decks update by themselves.' :
       feed.error ? '<span class="tag r">Deck feed off</span> ' + esc(feed.error) :
@@ -197,6 +205,7 @@
     if (!el) return;
     if (el.hasAttribute('data-play')) post('/api/dj/playing', { trackId: el.getAttribute('data-play') }, 'Now playing updated');
     else if (el.hasAttribute('data-deck')) post('/api/dj/deck', { n: Number(el.getAttribute('data-deck')), trackId: el.getAttribute('data-id') }, 'Loaded on deck ' + el.getAttribute('data-deck'));
+    else if (el.id === 'xfade' || el.hasAttribute('data-xfade')) post('/api/dj/crossfade', {}, null, function (r) { if (r.ok) Live.toast(r.loaded ? 'Deck ' + r.live + ' live. Next up: ' + r.loaded : 'Deck ' + r.live + ' live'); });
     else if (el.hasAttribute('data-deck-live')) post('/api/dj/deck', { n: Number(el.getAttribute('data-deck-live')), live: true }, 'Deck ' + el.getAttribute('data-deck-live') + ' is live');
     else if (el.hasAttribute('data-deck-clear')) post('/api/dj/deck', { n: Number(el.getAttribute('data-deck-clear')), clear: true });
     else if (el.hasAttribute('data-lock')) post('/api/dj/next', { trackId: el.getAttribute('data-lock') }, 'Locked as up next');

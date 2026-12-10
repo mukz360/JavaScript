@@ -107,3 +107,23 @@ test('http: DJ deck buttons, bridge decks and artwork route', async () => {
     app.close();
   }
 });
+
+test('decks: one tap crossfade flips decks and loads the next pick', () => {
+  const store = new Store(path.join(tmp(), 'state.json'));
+  const lib = demoLibrary();
+  store.importRekordbox(lib);
+  store.setPlaylist('rbpl:Crowd/House', { votable: true });
+  assert.equal(store.crossfade().ok, false); // nothing playing yet
+  const first = lib.tracks.find((t) => t.genre === 'House');
+  store.markPlaying(first.id);
+  let r = store.crossfade(); // first tap: start decks
+  assert.equal(r.live, 1);
+  const d2 = store.d.session.decks[2];
+  assert.ok(d2 && d2.trackId !== first.id);
+  r = store.crossfade(); // mixed into deck 2
+  assert.equal(r.live, 2);
+  assert.equal(store.d.session.nowPlaying.trackId, d2.trackId);
+  const d1 = store.d.session.decks[1];
+  assert.ok(d1 && d1.trackId !== first.id && d1.trackId !== d2.trackId);
+  assert.equal(store.compute().decks[0].live, false);
+});

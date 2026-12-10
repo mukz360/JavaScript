@@ -487,6 +487,25 @@ export class Store {
     return { ok: true };
   }
 
+  /**
+   * One tap after each mix: the other deck goes live, and the deck you just left
+   * gets the next track (your locked pick, else the crowd's best mixable choice).
+   */
+  crossfade() {
+    const s = this.d.session;
+    const from = s.liveDeck || 1;
+    const to = from === 1 ? 2 : 1;
+    if (!s.liveDeck && !s.decks[1] && s.nowPlaying) s.decks[1] = { trackId: s.nowPlaying.trackId, at: Date.now() };
+    if (s.decks[to]) this.deckLive(to);
+    else if (!s.liveDeck && s.decks[1]) this.deckLive(1);
+    else return { ok: false, error: 'Load a track on the other deck first' };
+    const freed = s.liveDeck === 1 ? 2 : 1;
+    const next = this.compute().upNext;
+    if (next?.track) this.deckLoad(freed, { trackId: next.track.id });
+    else this.deckLoad(freed, null);
+    return { ok: true, live: s.liveDeck, loaded: next?.track?.title || null };
+  }
+
   /** The master deck's title from rkbx_link: work out which deck that is. */
   masterTrack({ title, artist }) {
     const want = matchKey({ title, artist });

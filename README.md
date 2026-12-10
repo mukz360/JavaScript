@@ -111,7 +111,7 @@ There are two ways to fill them.
 | Way | How it works | Effort |
 |---|---|---|
 | Automatic: rkbx_link | A free tool that reads Rekordbox's memory and sends each deck's title, artist and BPM as OSC (UDP) messages. Crowd DJ listens on `127.0.0.1:4460`, its default. | Set up once, then hands free |
-| Manual: D1 / D2 buttons | Every track in the DJ console has D1 and D2 buttons, and each deck card has **Live now**. Two taps per track. | Always works |
+| Manual: **Crossfaded** button | Tap once after each mix. The other deck goes live and the deck you left is filled with your locked pick, or else the crowd's best mixable track. Load something different? Tap D1 or D2 on it. On a phone the button sits at the bottom of the DJ page. | Always works, any Rekordbox version |
 
 ### rkbx_link setup
 
@@ -125,7 +125,7 @@ There are two ways to fill them.
    ```
 3. Start Rekordbox, then rkbx_link, then `npm start`. The DJ console's Decks card shows **rkbx_link connected** once data arrives.
 
-Caveats, from the project's own README (checked December 2026):
+Caveats, from the project's own README (checked December 2026). **Rekordbox 7.2.19 is not supported on a Mac** (it is only in the paid Windows list), so on 7.2.19 use the Crossfaded button.
 - macOS support is described as community supported and somewhat experimental, Apple Silicon only, with memory offsets for a few Rekordbox 7 versions (7.2.8, 7.2.17, 7.2.18 at the time of writing). If your version is not listed, it will not work until someone adds offsets. Do not auto‑update Rekordbox before a party.
 - On Windows the free evaluation covers an older version; newer versions need a paid licence.
 - It sends no play/pause state, so "live" follows rkbx_link's master deck, which Rekordbox moves when you crossfade or change the tempo master.

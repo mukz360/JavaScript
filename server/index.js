@@ -328,6 +328,7 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     'POST /api/dj/start': async () => store.startSet(),
     'POST /api/dj/next': async (req) => store.lockNext((await json(req)).trackId || null),
     'POST /api/dj/playing': async (req) => store.markPlaying((await json(req)).trackId),
+    'POST /api/dj/crossfade': async () => store.crossfade(),
     'POST /api/dj/deck': async (req) => {
       const { n, trackId, live, clear } = await json(req);
       if (clear) return store.deckLoad(n, null);
