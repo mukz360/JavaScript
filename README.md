@@ -38,7 +38,8 @@ Open them in a browser. The demo has invented tracks so every screen shows somet
 4. **Settings tab:** party name, Wi‑Fi name and password (the TV then shows a join Wi‑Fi QR too), set length (2 or 3 hours) and start/peak/end BPM.
 5. **Spotify** (see below), then **Playlists tab:** tick the playlists friends can vote from and give each a genre. Playlists named after a genre ("Tech House bangers") get it filled in automatically.
 6. **TV:** open the TV's web browser at the `TV:` address, bookmark it, and turn off the TV's screensaver or eco dimming.
-7. When you start mixing, press **Start set clock**, and press **Playing now** on each track as you bring it in. The engine needs this to know your current key and tempo.
+7. When you start mixing, press **Start set clock** and **Start decks**, then tap **Crossfaded** after each mix (see *Showing what is on the decks*). The engine needs this to know your current key and tempo.
+8. If macOS asks whether `node` may accept incoming connections, choose **Allow**, or phones and the TV cannot connect. To stop the Mac sleeping during the party, start with `caffeinate -i npm start`.
 
 ### Spotify
 
