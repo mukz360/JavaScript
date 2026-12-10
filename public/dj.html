@@ -41,6 +41,12 @@ td select{min-height:36px;width:auto}
 .login{max-width:340px;margin:12vh auto}
 .ready{border-color:var(--ok)!important;box-shadow:0 0 0 1px var(--ok) inset}
 @media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+.dk{display:flex;gap:10px}
+.dk>div{flex:1;display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px;min-width:0}
+.dk>div.live{border-color:var(--acc)}
+.dk .art{width:64px;height:64px;flex:none;border-radius:8px;overflow:hidden;background:linear-gradient(135deg,#ff5d6c,#5b2a8c);display:flex;align-items:center;justify-content:center;font-weight:800}
+.dk .art img{width:100%;height:100%;object-fit:cover;display:block}
+.dk .grow{min-width:0}
 </style>
 </head>
 <body>
@@ -65,6 +71,11 @@ td select{min-height:36px;width:auto}
 
   <div class="cols">
     <div class="stack">
+      <div class="card">
+        <h2>Decks</h2>
+        <div class="dk" id="decks"></div>
+        <div class="why" id="deckFeed" style="margin-top:6px"></div>
+      </div>
       <div class="card">
         <h2>Now playing</h2>
         <div id="np" class="meta">Nothing yet. Press "Playing now" on a track.</div>

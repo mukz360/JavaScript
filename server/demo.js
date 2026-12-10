@@ -55,8 +55,17 @@ export function demoLibrary() {
   return { tracks, playlists };
 }
 
+// Simple generated cover art so the demo shows artwork without any network access
+function demoArt(seed, label) {
+  const hues = [350, 20, 200, 260, 160, 300, 40, 220];
+  const h = hues[seed % hues.length];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},80%,60%)"/><stop offset="1" stop-color="hsl(${(h + 70) % 360},70%,25%)"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><circle cx="50" cy="50" r="${18 + (seed % 5) * 4}" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/><text x="8" y="92" font-family="sans-serif" font-size="11" font-weight="700" fill="#fff">${label}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export function seedDemo(store) {
   const { tracks, playlists } = demoLibrary();
+  tracks.forEach((t, i) => { if (!t.art && i % 4 !== 3) t.art = demoArt(i, t.genre ? t.genre.toUpperCase() : 'SPOTIFY'); });
   store.d.library.tracks = tracks;
   store.d.library.playlists = playlists.map((p) => ({ ...p, votable: true, genre: p.name.includes('(House)') ? 'House' : p.name }));
   store.d.library.importedAt = Date.now();
@@ -65,6 +74,9 @@ export function seedDemo(store) {
   store.d.session.startedAt = Date.now() - 50 * 60000;
   const house = tracks.filter((t) => t.genre === 'House');
   store.markPlaying(house[0].id);
+  store.deckLoad(1, { trackId: house[0].id });
+  store.deckLive(1);
+  store.deckLoad(2, { trackId: house[1].id });
   const names = ['Sam', 'Priya', 'Jo', 'Alex', 'Leah', 'Tom'];
   names.forEach((n, i) => {
     const did = `demo${i}`.padEnd(24, '0');

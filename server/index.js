@@ -12,6 +12,7 @@ import { Store, pub, ALL_GENRES } from './state.js';
 import { parseRekordboxXml } from './library.js';
 import { Spotify, lookupBpm, toTrack } from './spotify.js';
 import { parseKey, keyLabel } from './engine.js';
+import { DeckFollower, listenOsc } from './osc.js';
 
 const require = createRequire(import.meta.url);
 const qrcode = require('./vendor/qrcode.cjs');
@@ -22,7 +23,7 @@ const DATA = process.env.DATA_DIR || path.join(ROOT, 'data');
 const PORT = Number(process.env.PORT || 3000);
 fs.mkdirSync(DATA, { recursive: true });
 
-export function createApp({ dataDir = DATA, port = PORT, demo = false } = {}) {
+export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = false } = {}) {
   const store = new Store(path.join(dataDir, 'state.json'));
   if (demo && !store.d.library.tracks.length) {
     // eslint-disable-next-line no-use-before-define
@@ -32,6 +33,40 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false } = {}) {
   const djSessions = new Set();
   const clients = new Set();
   const searchSeen = new Map(); // spotify id -> track, for open requests
+
+  // ---------- decks from rkbx_link (OSC) ----------
+  const deckFeed = { lastAt: null, port: null, error: null };
+  let oscSock = null;
+  let follower = null;
+  if (osc && store.settings.decks.oscEnabled) {
+    const follow = (fn) => (...a) => {
+      deckFeed.lastAt = Date.now();
+      if (store.settings.decks.followDecks) fn(...a);
+    };
+    follower = new DeckFollower({
+      onDeck: follow((n, info) => {
+        const r = store.deckLoad(n, info);
+        const t = r.ok && store.trackById.get(r.trackId);
+        // A track we have never seen: borrow artwork (and a BPM if missing) from Spotify search when connected
+        if (t && t.source === 'deck' && !t.art && spotify.connected) {
+          spotify.search(`${t.title} ${t.artist}`).then((hits) => {
+            const h = hits && hits[0];
+            if (!h) return;
+            t.art = h.art || null;
+            store.changed();
+          }).catch(() => {});
+        }
+      }),
+      onMaster: follow((info) => store.masterTrack(info)),
+    });
+    deckFeed.port = store.settings.decks.oscPort;
+    oscSock = listenOsc(deckFeed.port, '127.0.0.1', (m) => {
+      deckFeed.lastAt = Date.now();
+      follower.handle(m);
+    });
+    oscSock.on('error', (e) => { deckFeed.error = e.message; });
+  }
+  const ART_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
   // ---------- helpers ----------
   const lanIp = () => {
@@ -114,6 +149,7 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false } = {}) {
     library: { tracks: store.d.library.tracks.length, rekordbox: store.d.library.tracks.filter((t) => t.source === 'rekordbox').length, spotify: store.d.library.tracks.filter((t) => t.source === 'spotify').length, spotifyNoBpm: store.d.library.tracks.filter((t) => t.source === 'spotify' && !t.bpm).length, importedAt: store.d.library.importedAt },
     spotify: { connected: spotify.connected, hasClientId: !!(store.settings.spotifyClientId || process.env.SPOTIFY_CLIENT_ID), redirectUri: spotify.redirectUri },
     devices: Object.keys(store.d.devices).length,
+    deckFeed: { ...deckFeed, listening: !!oscSock && !deckFeed.error },
     voteUrl: voteUrl(),
     allGenres: ALL_GENRES,
     recs: undefined,
@@ -174,6 +210,14 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false } = {}) {
     },
     'GET /screen': (req, res) => serveFile(res, 'screen.html'),
     'GET /dj': (req, res) => serveFile(res, 'dj.html'),
+    'GET /art': (req, res, url) => {
+      const t = store.trackById.get(url.searchParams.get('id') || '');
+      const file = t?.artPath;
+      const type = file && ART_TYPES[path.extname(file).toLowerCase()];
+      if (!type || !fs.existsSync(file)) return send(res, 404, { error: 'No artwork' });
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'max-age=86400' });
+      fs.createReadStream(file).pipe(res);
+    },
 
     'GET /events': (req, res, url) => {
       const view = ['vote', 'screen', 'dj'].includes(url.searchParams.get('view')) ? url.searchParams.get('view') : 'vote';
@@ -284,6 +328,15 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false } = {}) {
     'POST /api/dj/start': async () => store.startSet(),
     'POST /api/dj/next': async (req) => store.lockNext((await json(req)).trackId || null),
     'POST /api/dj/playing': async (req) => store.markPlaying((await json(req)).trackId),
+    'POST /api/dj/deck': async (req) => {
+      const { n, trackId, live, clear } = await json(req);
+      if (clear) return store.deckLoad(n, null);
+      if (trackId) {
+        const r = store.deckLoad(n, { trackId });
+        if (!r.ok || !live) return r;
+      }
+      return live ? store.deckLive(n) : { ok: false, error: 'Nothing to do' };
+    },
     'POST /api/dj/genre': async (req) => store.switchGenre((await json(req)).genre || null),
     'POST /api/dj/chat/hide': async (req) => store.hideChat((await json(req)).id),
     'POST /api/dj/mute': async (req) => store.muteDevice((await json(req)).deviceId, true),
@@ -344,6 +397,13 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false } = {}) {
       return { ok: true, ...store.importRekordbox({ tracks: body.tracks || [], playlists: body.playlists || [] }) };
     },
     'POST /api/bridge/now-playing': async (req) => store.nowPlayingFromBridge(await json(req)),
+    'POST /api/bridge/decks': async (req) => {
+      // { decks: [{ n, trackId? , title?, artist?, bpm? }], master?: n }
+      const body = await json(req);
+      for (const d of body.decks || []) store.deckLoad(d.n, d.trackId ? { trackId: d.trackId } : d);
+      if (body.master) store.deckLive(body.master);
+      return { ok: true };
+    },
     'GET /api/bridge/summary': async () => {
       const s = snapshot || build();
       return { ...s.pub, recs: s.recs.slice(0, 10), chat: undefined };
@@ -402,13 +462,13 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false } = {}) {
     }
   });
 
-  return { server, store, spotify, close: () => { clearInterval(tick); server.close(); for (const c of clients) c.res.end(); }, voteUrl };
+  return { server, store, spotify, close: () => { clearInterval(tick); follower?.close(); oscSock?.close(); server.close(); for (const c of clients) c.res.end(); }, voteUrl };
 }
 
 // Start when run directly
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const demo = process.argv.includes('--demo');
-  const app = createApp({ demo, dataDir: demo ? path.join(DATA, 'demo') : DATA });
+  const app = createApp({ demo, osc: true, dataDir: demo ? path.join(DATA, 'demo') : DATA });
   app.server.listen(PORT, '0.0.0.0', () => {
     const s = app.store.settings;
     console.log('\n  Crowd DJ is running');
@@ -416,6 +476,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.log(`  TV:       ${app.voteUrl().replace(/\/vote$/, '/screen')}`);
     console.log(`  You:      http://127.0.0.1:${PORT}/dj   PIN ${s.pin}`);
     console.log(`  Bridge token (for bridge/ and mcp/): ${s.bridgeToken}`);
+    if (app.store.settings.decks.oscEnabled) console.log(`  Listening for rkbx_link deck info (OSC) on 127.0.0.1:${app.store.settings.decks.oscPort}`);
     if (demo) console.log('  Demo mode: sample library loaded, data kept in data/demo');
     console.log('');
   });

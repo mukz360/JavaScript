@@ -18,6 +18,7 @@ import re
 import sys
 import time
 import urllib.request
+from pathlib import Path
 
 SPOTIFY_RE = re.compile(r"spotify[:/]track[:/]([A-Za-z0-9]{22})")
 
@@ -46,6 +47,26 @@ def first(obj, *names):
     return None
 
 
+SHARE_DIR = None
+
+
+def share_dir(db):
+    """Folder that holds Rekordbox's artwork (ImagePath is relative to it)."""
+    global SHARE_DIR
+    if SHARE_DIR is None:
+        d = first(db, "share_directory")
+        SHARE_DIR = Path(str(d)) if d else Path.home() / "Library/Pioneer/rekordbox/share"
+    return SHARE_DIR
+
+
+def art_path(c):
+    img = str(first(c, "ImagePath") or "")
+    if not img or SHARE_DIR is None:
+        return None
+    full = SHARE_DIR / img.lstrip("/")
+    return str(full) if full.exists() else None
+
+
 def track_from_content(c):
     bpm_raw = first(c, "BPM")
     bpm = round(bpm_raw / 100, 2) if isinstance(bpm_raw, (int, float)) and bpm_raw > 0 else None
@@ -64,10 +85,12 @@ def track_from_content(c):
         "isrc": first(c, "ISRC"),
         "spotifyId": m.group(1) if m else None,
         "streaming": bool(path) and not path.startswith("/") and ":" not in path[:3],
+        "artPath": art_path(c),
     }
 
 
 def read_library(db):
+    share_dir(db)
     tracks = [track_from_content(c) for c in db.get_content()]
     pls = list(db.get_playlist())
     by_id = {str(p.ID): p for p in pls}

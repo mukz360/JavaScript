@@ -48,6 +48,21 @@
     $('kPhones').textContent = d.devices;
     $('startSet').textContent = S.startedAt ? 'Restart set clock' : 'Start set clock';
 
+    $('decks').innerHTML = S.decks.map(function (dk) {
+      var t = dk.track;
+      var art = t && t.art ? '<img src="' + esc(t.art) + '" alt="" onerror="this.remove()">' : '♪';
+      return '<div class="' + (dk.live ? 'live' : '') + '"><div class="art">' + art + '</div><div class="grow">' +
+        '<div class="meta">Deck ' + dk.n + (dk.live ? ' <span class="tag g">Live</span>' : '') + '</div>' +
+        (t ? Live.trackLine(t) : '<div class="meta">Empty</div>') +
+        '<div class="acts" style="margin-top:4px">' + (t && !dk.live ? '<button class="small" data-deck-live="' + dk.n + '">Live now</button> ' : '') +
+        (t ? '<button class="small ghost" data-deck-clear="' + dk.n + '">Clear</button>' : '') + '</div></div></div>';
+    }).join('');
+    var feed = d.deckFeed || {};
+    $('deckFeed').innerHTML = feed.lastAt && Date.now() - feed.lastAt < 30000 ? '<span class="tag g">rkbx_link connected</span> Decks update by themselves.' :
+      feed.error ? '<span class="tag r">Deck feed off</span> ' + esc(feed.error) :
+      feed.listening ? '<span class="tag n">Waiting for rkbx_link</span> on UDP port ' + feed.port + '. Or use the D1 / D2 buttons on any track.' :
+      'Use the D1 / D2 buttons on any track to show it on the TV.';
+
     if (S.nowPlaying) {
       var np = S.nowPlaying;
       $('np').innerHTML = Live.trackLine(np.track) + '<div class="why">Playing at ' + (np.playBpm ? Math.round(np.playBpm * 10) / 10 + ' BPM' : 'unknown BPM') + (np.playKey ? ' · ' + esc(np.playKey) : '') + '</div>';
@@ -63,7 +78,7 @@
       if (r.needsConfirm) tag += ' <span class="tag y">Check BPM/key</span>';
       return '<div class="rec"><div class="row" style="padding:0;border:0"><div class="grow">' + Live.trackLine(r.track) + '</div><div class="nowrap num"><b>' + Math.round(r.votes * 10) / 10 + '</b> <span class="meta">votes</span></div></div>' +
         '<div class="why">' + tag + ' ' + esc(r.reasons) + '</div>' +
-        '<div class="acts"><button class="small ghost" data-lock="' + esc(r.track.id) + '">Lock as next</button><button class="small" data-play="' + esc(r.track.id) + '">Playing now</button></div></div>';
+        '<div class="acts"><button class="small ghost" data-deck="1" data-id="' + esc(r.track.id) + '">D1</button><button class="small ghost" data-deck="2" data-id="' + esc(r.track.id) + '">D2</button><button class="small ghost" data-lock="' + esc(r.track.id) + '">Lock as next</button><button class="small" data-play="' + esc(r.track.id) + '">Playing now</button></div></div>';
     }).join('') : '<div class="meta">The pool is empty. Tick playlists below or turn on a source.</div>';
 
     $('board').innerHTML = S.board.length ? S.board.map(function (it) {
@@ -181,6 +196,9 @@
     var el = e.target.closest('button,[data-combine]');
     if (!el) return;
     if (el.hasAttribute('data-play')) post('/api/dj/playing', { trackId: el.getAttribute('data-play') }, 'Now playing updated');
+    else if (el.hasAttribute('data-deck')) post('/api/dj/deck', { n: Number(el.getAttribute('data-deck')), trackId: el.getAttribute('data-id') }, 'Loaded on deck ' + el.getAttribute('data-deck'));
+    else if (el.hasAttribute('data-deck-live')) post('/api/dj/deck', { n: Number(el.getAttribute('data-deck-live')), live: true }, 'Deck ' + el.getAttribute('data-deck-live') + ' is live');
+    else if (el.hasAttribute('data-deck-clear')) post('/api/dj/deck', { n: Number(el.getAttribute('data-deck-clear')), clear: true });
     else if (el.hasAttribute('data-lock')) post('/api/dj/next', { trackId: el.getAttribute('data-lock') }, 'Locked as up next');
     else if (el.hasAttribute('data-unlock')) post('/api/dj/next', { trackId: null });
     else if (el.hasAttribute('data-switch')) post('/api/dj/genre', { genre: el.getAttribute('data-switch') || null }, el.getAttribute('data-switch') ? 'Switched to ' + el.getAttribute('data-switch') : 'Genre cleared');
@@ -234,7 +252,7 @@
           '<td><input data-bpm value="' + esc(t.bpm || '') + '" style="width:90px" inputmode="decimal" aria-label="BPM"></td>' +
           '<td><input data-key value="' + esc(t.key || '') + '" style="width:80px" aria-label="Key"></td>' +
           '<td>' + (t.source === 'spotify' ? 'Spotify' : 'Rekordbox') + (t.estimated ? ' <span class="tag y">est.</span>' : '') + '</td>' +
-          '<td class="nowrap"><button class="small ghost" data-save="' + esc(t.id) + '">Save</button> <button class="small" data-play="' + esc(t.id) + '">Playing now</button></td></tr>';
+          '<td class="nowrap"><button class="small ghost" data-save="' + esc(t.id) + '">Save</button> <button class="small ghost" data-deck="1" data-id="' + esc(t.id) + '">D1</button> <button class="small ghost" data-deck="2" data-id="' + esc(t.id) + '">D2</button> <button class="small" data-play="' + esc(t.id) + '">Playing now</button></td></tr>';
       }).join('') || '<tr><td colspan="5" class="meta">No tracks match.</td></tr>';
     });
   }

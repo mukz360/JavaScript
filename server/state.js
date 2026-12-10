@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { rank, findBridge, transition, targetBpm, defaultCurve, keyLabel, parseKey, genreTarget } from './engine.js';
-import { trackGenres, guessGenre, enrichFromRekordbox } from './library.js';
+import { trackGenres, guessGenre, enrichFromRekordbox, matchKey, norm } from './library.js';
 
 export const ALL_GENRES = ['House', 'Deep House', 'Tech House', 'Techno', 'DnB', 'Latino', 'Groove House', 'Disco'];
 
@@ -30,6 +30,7 @@ export function defaultSettings() {
     spotifyClientId: '',
     getSongBpmKey: '',
     partyName: 'Friday at yours',
+    decks: { followDecks: true, oscEnabled: true, oscPort: 4460 },
   };
 }
 
@@ -37,7 +38,7 @@ function emptyData() {
   return {
     settings: defaultSettings(),
     library: { tracks: [], playlists: [], importedAt: null },
-    session: { startedAt: null, nowPlaying: null, upNext: null, history: [], activeGenre: null, lastSwitchAt: null, leader: null, leaderSince: null },
+    session: { startedAt: null, nowPlaying: null, upNext: null, history: [], activeGenre: null, lastSwitchAt: null, leader: null, leaderSince: null, decks: {}, liveDeck: null },
     votes: [],
     genreVotes: {},
     chat: [],
@@ -221,6 +222,7 @@ export class Store {
 
   inPool(track) {
     const s = this.settings;
+    if (track.source === 'deck') return false;
     if (track.requested) return !!s.sources.openSpotify;
     const enabled = new Set(s.enabledGenres);
     const genres = this.genresOf(track);
@@ -420,7 +422,7 @@ export class Store {
     const playBpm = prev && tr.okTempo ? tr.playBpm : t.bpm;
     const playKey = prev && tr.okTempo ? keyLabel(tr.effKey) : t.key;
     if (!this.d.session.startedAt) this.d.session.startedAt = Date.now();
-    this.d.session.nowPlaying = { trackId, startedAt: Date.now(), playBpm: playBpm || null, playKey: playKey || null };
+    this.d.session.nowPlaying = { trackId, startedAt: Date.now(), playBpm: playBpm || null, playKey: playKey && playKey !== '?' ? playKey : null };
     this.d.session.history.push({ trackId, t: Date.now() });
     this.d.votes = this.d.votes.filter((v) => v.trackId !== trackId);
     if (this.d.session.upNext === trackId) this.d.session.upNext = null;
@@ -441,10 +443,65 @@ export class Store {
     return this.markPlaying(t.id);
   }
 
+  /** Find a library track for what a deck reports; unknown tracks get a temporary entry so the TV can still show them. */
+  resolveDeckTrack({ trackId, title, artist, bpm }) {
+    if (trackId && this.trackById.has(trackId)) return this.trackById.get(trackId);
+    if (!title) return null;
+    const want = matchKey({ title, artist });
+    const nt = norm(title);
+    const lib = this.d.library.tracks;
+    const same = lib.filter((t) => t.source !== 'deck' && matchKey(t) === want);
+    const hit = same.find((t) => t.art || t.artPath) || same[0] || lib.find((t) => t.source !== 'deck' && norm(t.title) === nt && (!artist || norm(t.artist).includes(norm(artist).split(' ')[0])));
+    if (hit) return hit;
+    const id = `deck:${want}`;
+    if (this.trackById.has(id)) return this.trackById.get(id);
+    const t = { id, source: 'deck', title, artist: artist || '', bpm: bpm || null, key: null, genre: '' };
+    this.d.library.tracks.push(t);
+    this.trackById.set(id, t);
+    return t;
+  }
+
+  /** A deck has a (new) track loaded. If it is not the live deck, it becomes Up next. */
+  deckLoad(n, info) {
+    const deck = Number(n);
+    if (deck !== 1 && deck !== 2) return { ok: false, error: 'Deck must be 1 or 2' };
+    const t = info === null ? null : this.resolveDeckTrack(info);
+    if (info !== null && !t) return { ok: false, error: 'Unknown track' };
+    this.d.session.decks[deck] = t ? { trackId: t.id, at: Date.now() } : null;
+    if (t && this.d.session.liveDeck !== deck && this.d.session.nowPlaying?.trackId !== t.id) this.d.session.upNext = t.id;
+    this.changed();
+    return { ok: true, trackId: t?.id || null };
+  }
+
+  /** A deck became the live (master) deck: its track is now playing, the other deck's track is up next. */
+  deckLive(n) {
+    const deck = Number(n);
+    if (deck !== 1 && deck !== 2) return { ok: false, error: 'Deck must be 1 or 2' };
+    const s = this.d.session;
+    s.liveDeck = deck;
+    const live = s.decks[deck];
+    if (live && s.nowPlaying?.trackId !== live.trackId) this.markPlaying(live.trackId);
+    const other = s.decks[deck === 1 ? 2 : 1];
+    if (other && other.trackId !== live?.trackId && !s.history.some((h) => h.trackId === other.trackId)) s.upNext = other.trackId;
+    this.changed();
+    return { ok: true };
+  }
+
+  /** The master deck's title from rkbx_link: work out which deck that is. */
+  masterTrack({ title, artist }) {
+    const want = matchKey({ title, artist });
+    for (const n of [1, 2]) {
+      const d = this.d.session.decks[n];
+      const t = d && this.trackById.get(d.trackId);
+      if (t && (matchKey(t) === want || norm(t.title) === norm(title))) return this.deckLive(n);
+    }
+    return { ok: false, error: 'Master track not on a known deck' };
+  }
+
   resetNight() {
     const keep = { settings: this.d.settings, library: this.d.library };
     this.d = { ...emptyData(), ...keep };
-    this.d.library.tracks = this.d.library.tracks.filter((t) => !t.requested);
+    this.d.library.tracks = this.d.library.tracks.filter((t) => !t.requested && t.source !== 'deck');
     this.reindex();
     this.changed();
     return { ok: true };
@@ -493,8 +550,15 @@ export class Store {
     const suggested = ranked.find((r) => r.mixable);
     const upNext = upNextId ? { track: pub(this.trackById.get(upNextId)), locked: true } : suggested ? { track: pub(suggested.track), locked: false } : null;
 
+    const decks = [1, 2].map((n) => {
+      const d = s.decks[n];
+      const t = d && this.trackById.get(d.trackId);
+      return { n, track: pub(t), live: s.liveDeck === n };
+    });
     return {
       now,
+      decks,
+      hasDecks: decks.some((d) => d.track),
       partyName: this.settings.partyName,
       nowPlaying: current ? { track: pub(current), playBpm: s.nowPlaying.playBpm, playKey: s.nowPlaying.playKey, startedAt: s.nowPlaying.startedAt } : null,
       upNext,
@@ -515,5 +579,6 @@ export class Store {
 /** Public track fields (no file paths). */
 export function pub(t) {
   if (!t) return null;
-  return { id: t.id, title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, source: t.source, estimated: !!t.estimated, requested: !!t.requested, art: t.art || null };
+  const art = t.art || (t.artPath ? `/art?id=${encodeURIComponent(t.id)}` : null);
+  return { id: t.id, title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, source: t.source, estimated: !!t.estimated, requested: !!t.requested, art };
 }

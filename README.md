@@ -102,6 +102,47 @@ All weights and limits are in Settings.
 
 **Fair votes:** each phone gets 2 votes and regains one every 5 minutes.
 
+## Showing what is on the decks (with artwork)
+
+The TV shows two cards across the top: Deck 1 and Deck 2, each with artwork, title, artist, BPM and key. The deck on air gets a red LIVE badge; the other shows NEXT. Until any deck data arrives the same two cards show Now playing and Up next instead.
+
+There are two ways to fill them.
+
+| Way | How it works | Effort |
+|---|---|---|
+| Automatic: rkbx_link | A free tool that reads Rekordbox's memory and sends each deck's title, artist and BPM as OSC (UDP) messages. Crowd DJ listens on `127.0.0.1:4460`, its default. | Set up once, then hands free |
+| Manual: D1 / D2 buttons | Every track in the DJ console has D1 and D2 buttons, and each deck card has **Live now**. Two taps per track. | Always works |
+
+### rkbx_link setup
+
+1. Download it from https://github.com/grufkork/rkbx_link (GPL‑3.0) and unzip it.
+2. Edit the `config` file next to the program:
+   ```
+   osc.enabled true
+   osc.destination 127.0.0.1:4460
+   keeper.decks 2
+   keeper.rekordbox_version 7.2.8   # must match your Rekordbox exactly
+   ```
+3. Start Rekordbox, then rkbx_link, then `npm start`. The DJ console's Decks card shows **rkbx_link connected** once data arrives.
+
+Caveats, from the project's own README (checked December 2026):
+- macOS support is described as community supported and somewhat experimental, Apple Silicon only, with memory offsets for a few Rekordbox 7 versions (7.2.8, 7.2.17, 7.2.18 at the time of writing). If your version is not listed, it will not work until someone adds offsets. Do not auto‑update Rekordbox before a party.
+- On Windows the free evaluation covers an older version; newer versions need a paid licence.
+- It sends no play/pause state, so "live" follows rkbx_link's master deck, which Rekordbox moves when you crossfade or change the tempo master.
+
+### Artwork
+
+| Track came from | Artwork source |
+|---|---|
+| Spotify playlists or search | Album art from Spotify |
+| Rekordbox via `bridge/rekordbox_bridge.py push` | The artwork file Rekordbox already stores (served by the Mac at `/art?id=…`, image files only) |
+| Rekordbox XML export | None (the XML has no artwork), so a coloured initials tile |
+| A deck track not in the library | Looked up on Spotify search if you are logged in, else an initials tile |
+
+Tracks loaded on a deck that are not in your library still show on the TV, but never enter the vote pool. They are cleared by **Reset night**.
+
+A bridge or script can also push decks directly: `POST /api/bridge/decks` with `{"decks":[{"n":1,"title":"…","artist":"…"}],"master":1}` and the `x-bridge-token` header.
+
 ## Claude (optional MCP server)
 
 `mcp/server.js` lets Claude Desktop see the crowd and the engine ("what should I play next and why?", "lock the top pick", "turn on open Spotify search"). Add to `claude_desktop_config.json`:
@@ -137,9 +178,10 @@ test/               npm test
 
 ## Status and known gaps
 
-- **Tested here:** engine, pool rules, votes, chat and the HTTP flow (`npm test`, 15 tests), and all three pages driven in a headless browser with demo data.
+- **Tested here:** engine, pool rules, votes, chat and the HTTP flow, OSC parsing and the deck display (`npm test`, 19 tests), the OSC listener with simulated rkbx_link packets over UDP, and all three pages driven in a headless browser with demo data.
 - **Not yet tested on real accounts:** the Spotify login and playlist loading (written to the current Web API, with a fallback for the playlist items endpoint), the GetSongBPM endpoint, and the Rekordbox bridge against a real Rekordbox 7 library. Run `bridge/rekordbox_bridge.py report` first and share the output if anything looks wrong.
-- **Not built yet:** reading the FLX4's MIDI messages to detect which deck is live (phase 2). Until then, tap **Playing now** or use the bridge's `watch` mode.
+- **Not tested with the real rkbx_link** on a Mac: the OSC addresses follow its documentation, but its Mac build is experimental and version specific.
+- **Not built:** reading the FLX4's MIDI messages to detect the live deck. rkbx_link or the **Live now** buttons cover this for now.
 - Settings, votes and chat are saved in `data/` (not committed). **Reset the night** clears votes, chat and history but keeps your library and settings.
 
 The vendored QR code generator (`server/vendor/qrcode.cjs`) is © Kazuhiko Arase, MIT licence.

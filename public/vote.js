@@ -36,7 +36,8 @@
   function render() {
     if (!S) return;
     $('party').textContent = S.settings.partyName || 'Crowd DJ';
-    $('npText').innerHTML = S.nowPlaying ? '<div class="meta">Now playing</div>' + Live.trackLine(S.nowPlaying.track) : '<div class="meta">Waiting for the first track</div>';
+    var npt = S.nowPlaying && S.nowPlaying.track;
+    $('npText').innerHTML = npt ? '<div style="display:flex;gap:10px;align-items:center">' + (npt.art ? '<img src="' + esc(npt.art) + '" alt="" style="width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none" onerror="this.remove()">' : '') + '<div style="min-width:0"><div class="meta">Now playing</div>' + Live.trackLine(npt) + '</div></div>' : '<div class="meta">Waiting for the first track</div>';
     var g = S.genre;
     $('genreNow').textContent = (g.active ? 'Playing ' + g.active : 'No genre set') + (S.me.myGenre ? ' · your genre vote: ' + S.me.myGenre : '');
 
