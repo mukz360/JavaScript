@@ -23,6 +23,9 @@ section h2{font-size:18px;margin:18px 0 6px}
 .chatlist{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
 .msg b{color:var(--warn)}
 .composer{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:36px;padding:0 12px;font-size:14px;background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.chips button[aria-pressed=true]{background:var(--acc);color:#1a0a0f;border-color:var(--acc)}
 .art{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:var(--panel2)}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:340px;width:90vw}
 dialog::backdrop{background:rgba(0,0,0,.6)}
@@ -58,6 +61,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <div id="p-genre" class="hidden">
     <p class="dim" style="margin-top:4px">What should the DJ play next? One vote, change it any time.</p>
     <div id="genres"></div>
+    <section id="lineup" class="hidden">
+      <h2>Line up songs for later</h2>
+      <p class="dim" style="margin:0 0 8px">Pick a genre that isn't playing yet and add songs to its list. When the DJ switches to it, your picks are already in the votes. Free, no votes used.</p>
+      <div id="lgenres" class="chips"></div>
+      <div id="lqueue" class="card" style="margin-top:8px"></div>
+      <input id="lq" type="search" placeholder="Search any song" autocomplete="off" aria-label="Search songs to line up" style="margin-top:8px">
+      <div id="lres" class="card hidden" style="margin-top:8px"></div>
+    </section>
   </div>
   <div id="p-chat" class="hidden">
     <div id="chatOff" class="card hidden">Chat is off right now.</div>

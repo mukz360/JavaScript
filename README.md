@@ -101,6 +101,8 @@ All weights and limits are in Settings.
 
 **Genre vote:** each phone has one genre vote. The console marks a genre **Ready to switch** when it leads by 10+ points for 2 minutes, at least 10 minutes after your last switch. It is only an indicator: nothing changes until you press Switch.
 
+**Lining up songs for a genre:** on the Genre vote tab, guests can pick any genre that is not playing and add songs to its list, searching your whole library and, when Spotify is connected, all of Spotify (this works even with open Spotify requests off). Others can +1 a song already on the list. It costs no vote tokens; each guest can back up to 5 songs per genre. When you switch to that genre, every lined-up song joins the pool and each backer's support becomes a fresh vote, so the crowd board is ready straight away. The console shows what is lined up under each genre with a × to remove songs, and Sources has a switch to turn this off.
+
 **Fair votes:** each phone gets 2 votes and regains one every 5 minutes.
 
 ## Showing what is on the decks (with artwork)

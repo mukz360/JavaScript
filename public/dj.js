@@ -96,7 +96,15 @@
 
     $('history').innerHTML = S.history.length ? S.history.slice().reverse().map(function (h) { return h.track ? esc(h.track.title) + ' – ' + esc(h.track.artist) : ''; }).join('<br>') : 'Nothing played yet.';
 
-    // genre
+    // genre, with what the crowd has lined up for each
+    var Q = S.queues || {};
+    function queueLine(genre) {
+      var q = Q[genre];
+      if (!q || genre === S.genre.active) return '';
+      return '<div class="why" style="padding:0 0 8px">' + q.count + ' lined up: ' + q.top.map(function (x) {
+        return esc(x.track.title) + ' (' + x.n + ') <button class="small ghost" style="min-height:24px;padding:0 6px" data-dropq="' + esc(genre) + '" data-id="' + esc(x.track.id) + '" aria-label="Remove ' + esc(x.track.title) + ' from the ' + esc(genre) + ' list">×</button>';
+      }).join(' · ') + (q.count > q.top.length ? ' · +' + (q.count - q.top.length) + ' more' : '') + '</div>';
+    }
     var g = S.genre;
     var rule = d.genreRule;
     $('genreCard').classList.toggle('ready', g.ready);
@@ -110,7 +118,7 @@
       var isReady = g.ready && r.genre === g.leader;
       return '<div class="row"><div class="grow"><span class="title">' + esc(r.genre) + '</span> ' + (r.genre === g.active ? '<span class="tag g">Playing</span>' : '') + (isReady ? '<span class="tag g">Ready to switch</span>' : '') +
         '<div class="bar' + (isReady ? '' : ' dimbar') + '" style="width:' + Math.max(2, (100 * r.n) / gm) + '%"></div></div><span class="num nowrap">' + r.pct + '%</span>' +
-        (r.genre === g.active ? '' : '<button class="small ' + (isReady ? '' : 'ghost') + '" data-switch="' + esc(r.genre) + '">Switch</button>') + '</div>';
+        (r.genre === g.active ? '' : '<button class="small ' + (isReady ? '' : 'ghost') + '" data-switch="' + esc(r.genre) + '">Switch</button>') + '</div>' + queueLine(r.genre);
     }).join('') + (g.active ? '<button class="small ghost" data-switch="" style="margin-top:8px">Clear active genre</button>' : '');
 
     // sources
@@ -120,6 +128,7 @@
     $('sOpen').checked = s.sources.openSpotify;
     $('sFollow').checked = s.followGenre;
     $('sFreeze').checked = s.freeze;
+    $('sSuggest').checked = s.suggestions.enabled;
     var cb = document.querySelectorAll('[data-combine]');
     for (var c = 0; c < cb.length; c++) cb[c].setAttribute('aria-pressed', cb[c].getAttribute('data-combine') === s.combine ? 'true' : 'false');
 
@@ -211,6 +220,7 @@
     else if (el.hasAttribute('data-lock')) post('/api/dj/next', { trackId: el.getAttribute('data-lock') }, 'Locked as up next');
     else if (el.hasAttribute('data-unlock')) post('/api/dj/next', { trackId: null });
     else if (el.hasAttribute('data-switch')) post('/api/dj/genre', { genre: el.getAttribute('data-switch') || null }, el.getAttribute('data-switch') ? 'Switched to ' + el.getAttribute('data-switch') : 'Genre cleared');
+    else if (el.hasAttribute('data-dropq')) post('/api/dj/suggestion/drop', { genre: el.getAttribute('data-dropq'), trackId: el.getAttribute('data-id') }, 'Removed from the list');
     else if (el.hasAttribute('data-hide')) post('/api/dj/chat/hide', { id: el.getAttribute('data-hide') });
     else if (el.hasAttribute('data-mute')) post('/api/dj/mute', { deviceId: el.getAttribute('data-mute') }, 'Muted that phone');
     else if (el.hasAttribute('data-combine')) post('/api/dj/settings', { combine: el.getAttribute('data-combine') });
@@ -230,6 +240,7 @@
     var el = e.target;
     if (el.hasAttribute('data-src')) { var p = { sources: {} }; p.sources[el.getAttribute('data-src')] = el.checked; post('/api/dj/settings', p); }
     else if (el.id === 'sFollow') post('/api/dj/settings', { followGenre: el.checked });
+    else if (el.id === 'sSuggest') post('/api/dj/settings', { suggestions: { enabled: el.checked } }, el.checked ? 'Guests can line up songs' : 'Lining up songs is off');
     else if (el.id === 'sFreeze') post('/api/dj/settings', { freeze: el.checked }, el.checked ? 'Track votes frozen' : 'Track votes open');
     else if (el.hasAttribute('data-plv')) post('/api/dj/playlist', { id: el.getAttribute('data-plv'), votable: el.checked });
     else if (el.hasAttribute('data-plg')) post('/api/dj/playlist', { id: el.getAttribute('data-plg'), genre: el.value || null });

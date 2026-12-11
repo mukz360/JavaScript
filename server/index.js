@@ -135,7 +135,7 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
   };
   const publicSettings = () => {
     const s = store.settings;
-    return { openSpotify: s.sources.openSpotify, freeze: s.freeze, chat: s.chat.enabled, followGenre: s.followGenre, enabledGenres: s.enabledGenres, partyName: s.partyName };
+    return { openSpotify: s.sources.openSpotify, suggestions: s.suggestions.enabled, perGuestPerGenre: s.suggestions.perGuestPerGenre, spotifySearch: spotify.connected, freeze: s.freeze, chat: s.chat.enabled, followGenre: s.followGenre, enabledGenres: s.enabledGenres, partyName: s.partyName };
   };
   const personal = (did) => {
     const dev = store.device(did);
@@ -282,6 +282,52 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
       }
       send(res, 200, store.vote(did, t.id));
     },
+    // ----- line up songs for a genre that is not playing yet -----
+    'GET /api/suggest/queue': (req, res, url) => {
+      const genre = String(url.searchParams.get('genre') || '');
+      send(res, 200, { genre, tracks: store.genreQueue(genre, deviceId(req, res)) });
+    },
+    // Whole library plus a full Spotify search (independent of the open requests switch)
+    'GET /api/suggest/search': async (req, res, url) => {
+      if (!store.settings.suggestions.enabled) return send(res, 200, { tracks: [], off: true });
+      const q = String(url.searchParams.get('q') || '').slice(0, 80);
+      if (q.length < 2) return send(res, 200, { tracks: [] });
+      const n = q.toLowerCase();
+      const local = store.d.library.tracks.filter((t) => t.source !== 'deck' && `${t.title} ${t.artist}`.toLowerCase().includes(n)).slice(0, 8);
+      const seenIds = new Set(local.map((t) => t.id));
+      let found = [];
+      let error = null;
+      if (spotify.connected) {
+        try {
+          found = (await spotify.search(q)).filter((t) => !seenIds.has(t.id));
+          for (const t of found) searchSeen.set(t.id, t);
+        } catch (e) {
+          error = e.message;
+        }
+      }
+      const out = [...local.map((t) => ({ ...pub(t), inLibrary: true })), ...found.map((t) => ({ ...pub(store.trackById.get(t.id) || t), inLibrary: store.trackById.has(t.id) }))];
+      send(res, 200, { tracks: out, spotify: spotify.connected, error });
+    },
+    'POST /api/suggest': async (req, res) => {
+      const { genre, trackId, remove } = await json(req);
+      const did = deviceId(req, res);
+      let t = store.trackById.get(trackId);
+      if (!t && !remove) {
+        const seen = searchSeen.get(trackId);
+        if (!seen) return send(res, 200, { ok: false, error: 'Search again, that result expired' });
+        if (!store.settings.suggestions.enabled) return send(res, 200, { ok: false, error: 'Lining up songs is off tonight' });
+        t = store.addSuggestedTrack(seen);
+        if (!t.bpm && store.settings.getSongBpmKey) {
+          lookupBpm(store.settings.getSongBpmKey, t.title, t.artist).then((r) => {
+            if (r && !t.bpm) {
+              Object.assign(t, { bpm: r.bpm, key: keyLabel(parseKey(r.key)) === '?' ? null : keyLabel(parseKey(r.key)), estimated: true, bpmSource: 'getsongbpm' });
+              store.changed();
+            }
+          });
+        }
+      }
+      send(res, 200, store.suggest(did, String(genre || ''), String(trackId || ''), { remove: !!remove }));
+    },
     'POST /api/genre': async (req, res) => send(res, 200, store.genreVote(deviceId(req, res), (await json(req)).genre || null)),
     'POST /api/chat': async (req, res) => send(res, 200, store.chat(deviceId(req, res), (await json(req)).text)),
 
@@ -339,6 +385,10 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
       return live ? store.deckLive(n) : { ok: false, error: 'Nothing to do' };
     },
     'POST /api/dj/genre': async (req) => store.switchGenre((await json(req)).genre || null),
+    'POST /api/dj/suggestion/drop': async (req) => {
+      const { genre, trackId } = await json(req);
+      return store.dropSuggestion(String(genre || ''), String(trackId || ''));
+    },
     'POST /api/dj/chat/hide': async (req) => store.hideChat((await json(req)).id),
     'POST /api/dj/mute': async (req) => store.muteDevice((await json(req)).deviceId, true),
     'POST /api/dj/track': async (req) => {
