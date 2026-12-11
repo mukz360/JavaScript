@@ -13,6 +13,7 @@ import { parseRekordboxXml } from './library.js';
 import { Spotify, lookupBpm, toTrack } from './spotify.js';
 import { parseKey, keyLabel } from './engine.js';
 import { DeckFollower, listenOsc } from './osc.js';
+import { Pulse } from './pulse.js';
 
 const require = createRequire(import.meta.url);
 const qrcode = require('./vendor/qrcode.cjs');
@@ -33,6 +34,7 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
   const djSessions = new Set();
   const clients = new Set();
   const searchSeen = new Map(); // spotify id -> track, for open requests
+  const pulse = new Pulse();
 
   // ---------- decks from rkbx_link (OSC) ----------
   const deckFeed = { lastAt: null, port: null, error: null };
@@ -63,6 +65,7 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     oscSock = listenOsc(deckFeed.port, '127.0.0.1', (m) => {
       deckFeed.lastAt = Date.now();
       follower.handle(m);
+      pulse.osc(m);
     });
     oscSock.on('error', (e) => { deckFeed.error = e.message; });
   }
@@ -189,6 +192,30 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     broadcast();
   }, 5000);
 
+  // ---------- live beat feed for the TV visuals ----------
+  const pulseClients = new Set();
+  const pulsePayload = () => {
+    const np = store.d.session.nowPlaying;
+    const cur = store.current();
+    const fallback = (np && np.playBpm) || (cur && cur.bpm) || store.target();
+    const v = store.settings.visuals;
+    return { ...pulse.state(fallback), visuals: { mode: v.mode, style: v.style, intensity: v.intensity } };
+  };
+  const pushPulse = () => {
+    if (!pulseClients.size) return;
+    const msg = `data: ${JSON.stringify(pulsePayload())}\n\n`;
+    for (const res of pulseClients) res.write(msg);
+  };
+  let audioPushAt = 0;
+  pulse.on((kind) => {
+    const now = Date.now();
+    if (kind === 'audio' && now - audioPushAt < 40) return; // at most 25 a second
+    audioPushAt = now;
+    pushPulse();
+  });
+  store.onChange(pushPulse);
+  const pulseTick = setInterval(pushPulse, 2000);
+
   // ---------- static ----------
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
   const serveFile = (res, file) => {
@@ -233,6 +260,13 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
         clearInterval(ping);
         clients.delete(cl);
       });
+    },
+    'GET /pulse': (req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+      res.write('retry: 2000\n\n');
+      res.write(`data: ${JSON.stringify(pulsePayload())}\n\n`);
+      pulseClients.add(res);
+      req.on('close', () => pulseClients.delete(res));
     },
     // Fallback for browsers without EventSource (some older TVs)
     'GET /api/snapshot': (req, res, url) => {
@@ -363,6 +397,10 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
       merge(s, patch);
       if (patch.pin !== undefined) s.pin = String(patch.pin).replace(/\D/g, '').slice(0, 8) || s.pin;
       s.enabledGenres = s.enabledGenres.filter((g) => s.genreShortlist.includes(g));
+      const v = s.visuals;
+      if (!['off', 'background', 'full'].includes(v.mode)) v.mode = 'off';
+      if (!['kaleido', 'tunnel', 'liquid'].includes(v.style)) v.style = 'kaleido';
+      v.intensity = Math.max(0, Math.min(1, Number(v.intensity) || 0));
       store.updateLeader();
       store.changed();
       return { ok: true };
@@ -383,6 +421,10 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
         if (!r.ok || !live) return r;
       }
       return live ? store.deckLive(n) : { ok: false, error: 'Nothing to do' };
+    },
+    'POST /api/dj/pulse': async (req) => {
+      pulse.audio(await json(req));
+      return { ok: true };
     },
     'POST /api/dj/genre': async (req) => store.switchGenre((await json(req)).genre || null),
     'POST /api/dj/suggestion/drop': async (req) => {
@@ -513,7 +555,7 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     }
   });
 
-  return { server, store, spotify, close: () => { clearInterval(tick); follower?.close(); oscSock?.close(); server.close(); for (const c of clients) c.res.end(); }, voteUrl };
+  return { server, store, spotify, pulse, close: () => { clearInterval(tick); clearInterval(pulseTick); for (const r of pulseClients) r.end(); follower?.close(); oscSock?.close(); server.close(); for (const c of clients) c.res.end(); }, voteUrl };
 }
 
 // Start when run directly

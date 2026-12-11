@@ -33,6 +33,8 @@ export function defaultSettings() {
     getSongBpmKey: '',
     partyName: 'Friday at yours',
     decks: { followDecks: true, oscEnabled: true, oscPort: 4460 },
+    // Music-reactive visuals on the TV: mode off | background | full, style kaleido | tunnel | liquid
+    visuals: { mode: 'off', style: 'kaleido', intensity: 0.7 },
   };
 }
 

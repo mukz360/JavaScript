@@ -105,6 +105,18 @@ All weights and limits are in Settings.
 
 **Fair votes:** each phone gets 2 votes and regains one every 5 minutes.
 
+## Trippy visuals on the TV
+
+The TV can show music-reactive WebGL visuals, either behind the queue or full screen (with just Now playing and the vote QR code on top). Turn them on in the console's **TV visuals** card and pick a style: Kaleidoscope, Tunnel or Liquid, plus an intensity.
+
+What drives them, best first:
+
+1. **Rekordbox beat grid** via rkbx_link (same setup as the deck info below): pulses land exactly on the beat, the tempo follows your pitch fader, and the colours shift when the phrase changes.
+2. **Live sound**: press *Listen to an audio input* in the console on the Mac (it must be opened at http://127.0.0.1 for the browser to allow the microphone). The Mac's mic hearing the room works fine; bass makes the visuals swell and warp, highs add shimmer, and kicks set the beat when rkbx_link isn't running.
+3. **Nothing connected**: it free-runs at the playing track's BPM.
+
+Kept TV friendly: it renders below full resolution and drops further if the TV struggles, and there are no strobes or hard flashes (the beat is a smooth swell). Very old TV browsers without WebGL just keep the normal screen.
+
 ## Showing what is on the decks (with artwork)
 
 The TV shows two cards across the top: Deck 1 and Deck 2, each with artwork, title, artist, BPM and key. The deck on air gets a red LIVE badge; the other shows NEXT. Until any deck data arrives the same two cards show Now playing and Up next instead.
