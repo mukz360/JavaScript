@@ -52,6 +52,23 @@ body{display:flex;flex-direction:column;padding:1.6vw 2vw;background:radial-grad
 .prog{flex:1;height:.4vw;background:var(--line);border-radius:.2vw;margin:0 1vw;overflow:hidden}
 .prog div{height:100%;background:var(--acc)}
 .off{position:fixed;top:1vw;right:1vw;font-size:1rem}
+/* Music-reactive visuals */
+#viz{position:fixed;left:0;top:0;width:100%;height:100%;z-index:0;display:none}
+body.viz-on #viz{display:block}
+body.viz-on:not(.viz-full) #viz{opacity:.6}
+body.viz-on{background:#000}
+body.viz-on .top,body.viz-on .wrap,body.viz-on .foot{position:relative;z-index:1}
+body.viz-on .box{background:rgba(23,10,15,.72)}
+body.viz-on .top,body.viz-on .foot{text-shadow:0 0 .6vw rgba(0,0,0,.9)}
+body.viz-full .top,body.viz-full .wrap,body.viz-full .foot{display:none}
+#vizOverlay{display:none}
+body.viz-full #vizOverlay{display:flex;position:fixed;left:2vw;right:2vw;bottom:2vw;z-index:1;align-items:flex-end;justify-content:space-between}
+#vizOverlay .np{background:rgba(10,4,7,.55);border-radius:1vw;padding:1vw 1.4vw;max-width:60vw}
+#vizOverlay .np .t{font-size:2.2rem;font-weight:800;line-height:1.1;text-shadow:0 0 1vw #000}
+#vizOverlay .np .a{font-size:1.4rem;color:var(--dim)}
+#vizOverlay .vq{display:flex;align-items:center;background:rgba(10,4,7,.55);border-radius:1vw;padding:.8vw}
+#vizOverlay .vq .qr{width:7vw;height:7vw}
+#vizOverlay .vq span{margin-left:.8vw;font-size:1.1rem;font-weight:700}
 </style>
 </head>
 <body>
@@ -81,7 +98,9 @@ body{display:flex;flex-direction:column;padding:1.6vw 2vw;background:radial-grad
 </div>
 <div class="foot" style="margin-top:1vw"><span id="target"></span><div class="prog"><div id="progBar" style="width:0"></div></div><span id="progText"></span></div>
 <div class="off tag r hidden" id="offline">Reconnecting…</div>
+<div id="vizOverlay"><div class="np"><div class="label" id="vizLabel">Now playing</div><div class="t" id="vizTitle"></div><div class="a" id="vizArtist"></div></div><div class="vq"><div class="qr" id="vizQr"></div><span>Scan to vote</span></div></div>
 <script src="/static/live.js"></script>
+<script src="/static/visuals.js"></script>
 <script>
 (function () {
   var esc = Live.esc;
@@ -156,7 +175,14 @@ body{display:flex;flex-direction:column;padding:1.6vw 2vw;background:radial-grad
     var f = Math.min(1, S.setFraction || 0);
     $('progBar').style.width = (f * 100).toFixed(1) + '%';
     $('progText').textContent = S.startedAt ? Math.round(f * 100) + '% through the set' : '';
+    // full screen visuals: just what's playing and the vote code
+    var live = S.nowPlaying ? S.nowPlaying.track : null;
+    $('vizTitle').textContent = live ? live.title : (S.settings.partyName || 'Crowd DJ');
+    $('vizArtist').textContent = live ? live.artist : '';
+    $('vizLabel').textContent = live ? 'Now playing' : '';
+    if (S.qrVote) $('vizQr').innerHTML = S.qrVote;
   }
+  Visuals.start();
   Live.connect('screen', function (S) { $('offline').classList.add('hidden'); render(S); }, function (ok) { $('offline').classList.toggle('hidden', ok); });
 })();
 </script>

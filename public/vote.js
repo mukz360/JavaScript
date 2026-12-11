@@ -6,6 +6,10 @@
   var spTimer = null;
   var lastPool = [];
   var lastSp = [];
+  var lGenre = null; // genre being lined up
+  var lQueue = [];
+  var lRes = [];
+  var lTimer = null;
 
   function $(id) { return document.getElementById(id); }
 
@@ -68,6 +72,8 @@
       return '<button class="gbtn' + (mine ? ' mine' : '') + '" data-genre="' + esc(r.genre) + '" aria-pressed="' + mine + '"><div class="row" style="padding:0;border:0"><span class="title">' + esc(r.genre) + (g.active === r.genre ? ' <span class="tag g">Playing</span>' : '') + '</span><span class="num">' + r.pct + '%</span></div><div class="bar' + (mine ? '' : ' dimbar') + '" style="width:' + Math.max(2, (100 * r.n) / max) + '%"></div></button>';
     }).join('') + (S.me.myGenre ? '<button class="ghost small" data-genre="">Remove my genre vote</button>' : '');
 
+    renderLineup();
+
     // chat
     $('chatOff').classList.toggle('hidden', S.settings.chat);
     $('chat').innerHTML = S.chat.map(function (m) { return '<div class="msg"><b>' + esc(m.name) + '</b> ' + esc(m.text) + '</div>'; }).join('') || '<div class="meta">No messages yet.</div>';
@@ -88,6 +94,58 @@
     }).join('');
   }
 
+  // ----- line up songs for genres that aren't playing yet -----
+  function lineupGenres() {
+    return S.settings.enabledGenres.filter(function (x) { return x !== S.genre.active; });
+  }
+
+  function renderLineup() {
+    var gs = lineupGenres();
+    var on = S.settings.suggestions && gs.length > 0;
+    $('lineup').classList.toggle('hidden', !on);
+    if (!on) return;
+    if (!lGenre || gs.indexOf(lGenre) < 0) {
+      // default to the genre the guest voted for, else the crowd's leader, else the first
+      lGenre = gs.indexOf(S.me.myGenre) >= 0 ? S.me.myGenre : gs.indexOf(S.genre.leader) >= 0 ? S.genre.leader : gs[0];
+      lQueue = [];
+      loadQueue();
+    }
+    var q = S.queues || {};
+    $('lgenres').innerHTML = gs.map(function (x) {
+      var n = q[x] ? q[x].count : 0;
+      return '<button data-lgenre="' + esc(x) + '" aria-pressed="' + (x === lGenre) + '">' + esc(x) + (n ? ' · ' + n : '') + '</button>';
+    }).join('');
+    $('lq').placeholder = S.settings.spotifySearch ? 'Search any song on Spotify for ' + lGenre : 'Search the DJ\'s library for ' + lGenre;
+    renderQueue();
+  }
+
+  function suggestBtn(id, mine) {
+    return mine ? '<button class="small ghost" data-suggest="' + esc(id) + '" data-remove="1" aria-pressed="true">Added ✓</button>' : '<button class="small" data-suggest="' + esc(id) + '">' + (lQueue.some(function (x) { return x.track.id === id; }) ? '+1' : 'Add') + '</button>';
+  }
+
+  function renderQueue() {
+    $('lqueue').innerHTML = lQueue.length ? '<div class="meta">' + esc(lGenre) + ' list so far</div>' + lQueue.map(function (x) {
+      return '<div class="row"><div class="grow">' + Live.trackLine(x.track) + '<div class="meta">' + x.n + ' backing' + (x.mine ? ' · including you' : '') + '</div></div>' + suggestBtn(x.track.id, x.mine) + '</div>';
+    }).join('') : '<div class="meta">Nothing lined up for ' + esc(lGenre) + ' yet. Search below to add the first song.</div>';
+    if (!lRes.length) return;
+    $('lres').innerHTML = lRes.map(function (t) {
+      var inQ = null;
+      for (var i = 0; i < lQueue.length; i++) if (lQueue[i].track.id === t.id) inQ = lQueue[i];
+      var art = t.art ? '<img class="art" alt="" src="' + esc(t.art) + '">' : '<div class="art"></div>';
+      return '<div class="row">' + art + '<div class="grow">' + Live.trackLine(t) + (t.inLibrary ? ' <span class="tag g">In DJ\'s library</span>' : ' <span class="tag n">Spotify</span>') + '</div>' + suggestBtn(t.id, inQ && inQ.mine) + '</div>';
+    }).join('');
+  }
+
+  function loadQueue() {
+    if (!lGenre) return;
+    var g = lGenre;
+    Live.api('GET', '/api/suggest/queue?genre=' + encodeURIComponent(g), undefined, function (j) {
+      if (g !== lGenre) return;
+      lQueue = j.tracks || [];
+      renderQueue();
+    });
+  }
+
   function loadPool() {
     Live.api('GET', '/api/pool?q=' + encodeURIComponent($('q').value), undefined, function (j) {
       lastPool = j.tracks || [];
@@ -97,9 +155,28 @@
 
   // ----- events -----
   document.addEventListener('click', function (e) {
-    var el = e.target.closest ? e.target.closest('[data-vote],[data-genre]') : null;
+    var el = e.target.closest ? e.target.closest('[data-vote],[data-genre],[data-lgenre],[data-suggest]') : null;
     if (!el) return;
-    if (el.hasAttribute('data-vote')) {
+    if (el.hasAttribute('data-lgenre')) {
+      lGenre = el.getAttribute('data-lgenre');
+      lQueue = [];
+      lRes = [];
+      $('lres').classList.add('hidden');
+      $('lq').value = '';
+      renderLineup();
+      loadQueue();
+    } else if (el.hasAttribute('data-suggest')) {
+      el.disabled = true;
+      var rm = !!el.getAttribute('data-remove');
+      Live.api('POST', '/api/suggest', { genre: lGenre, trackId: el.getAttribute('data-suggest'), remove: rm }, function (j) {
+        if (j.ok) Live.toast(rm ? 'Taken off the ' + lGenre + ' list' : 'Added to the ' + lGenre + ' list');
+        else {
+          Live.toast(j.error || 'Could not add');
+          el.disabled = false;
+        }
+        loadQueue();
+      });
+    } else if (el.hasAttribute('data-vote')) {
       el.disabled = true;
       var id = el.getAttribute('data-vote');
       var url = el.getAttribute('data-request') ? '/api/request' : '/api/vote';
@@ -129,6 +206,25 @@
     }, 400);
   });
 
+  $('lq').addEventListener('input', function () {
+    clearTimeout(lTimer);
+    var q = $('lq').value;
+    lTimer = setTimeout(function () {
+      if (q.length < 2) {
+        lRes = [];
+        $('lres').classList.add('hidden');
+        return;
+      }
+      $('lres').classList.remove('hidden');
+      $('lres').innerHTML = '<div class="meta">Searching…</div>';
+      Live.api('GET', '/api/suggest/search?q=' + encodeURIComponent(q), undefined, function (j) {
+        lRes = j.tracks || [];
+        if (!lRes.length) $('lres').innerHTML = '<div class="meta">' + esc(j.error || 'No results') + '</div>';
+        else renderQueue();
+      });
+    }, 400);
+  });
+
   $('composer').addEventListener('submit', function (e) {
     e.preventDefault();
     var text = $('msg').value;
@@ -146,7 +242,9 @@
   var first = true;
   Live.connect('vote', function (data) {
     var poolChanged = !S || S.poolSize !== data.poolSize || (S.genre.active !== data.genre.active);
+    var qChanged = S && lGenre && JSON.stringify((S.queues || {})[lGenre] || null) !== JSON.stringify((data.queues || {})[lGenre] || null);
     S = data;
+    if (qChanged) loadQueue();
     render();
     if (poolChanged) loadPool();
     if (first) {

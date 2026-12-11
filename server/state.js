@@ -27,10 +27,14 @@ export function defaultSettings() {
     mixing: { maxPitchPct: 6, keyLock: true, tempoSigma: 3, maxAheadBpm: 5, maxBehindBpm: 8 },
     weights: { votes: 0.5, key: 0.25, tempo: 0.2, fresh: 0.05 },
     chat: { enabled: true, delaySec: 2, banned: [] },
+    // Guests line up songs for genres that are not playing yet; they join the votes when that genre goes live
+    suggestions: { enabled: true, perGuestPerGenre: 5 },
     spotifyClientId: '',
     getSongBpmKey: '',
     partyName: 'Friday at yours',
     decks: { followDecks: true, oscEnabled: true, oscPort: 4460 },
+    // Music-reactive visuals on the TV: mode off | background | full, style kaleido | tunnel | liquid
+    visuals: { mode: 'off', style: 'kaleido', intensity: 0.7 },
   };
 }
 
@@ -41,6 +45,8 @@ function emptyData() {
     session: { startedAt: null, nowPlaying: null, upNext: null, history: [], activeGenre: null, lastSwitchAt: null, leader: null, leaderSince: null, decks: {}, liveDeck: null },
     votes: [],
     genreVotes: {},
+    // { [genre]: { [trackId]: { by: [deviceId], t } } }: songs lined up for a genre before it plays
+    genreQueues: {},
     chat: [],
     devices: {},
   };
@@ -157,7 +163,7 @@ export class Store {
 
   importSpotify({ tracks, playlists }) {
     const rb = this.d.library.tracks.filter((t) => t.source === 'rekordbox');
-    const requested = this.d.library.tracks.filter((t) => t.source === 'spotify' && t.requested);
+    const requested = this.d.library.tracks.filter((t) => t.source === 'spotify' && (t.requested || t.suggested));
     const existing = new Map(this.d.library.tracks.filter((t) => t.source === 'spotify').map((t) => [t.id, t]));
     const merged = tracks.map((t) => {
       const old = existing.get(t.id);
@@ -184,8 +190,22 @@ export class Store {
   }
 
   addRequestedTrack(t) {
-    if (this.trackById.has(t.id)) return this.trackById.get(t.id);
+    if (this.trackById.has(t.id)) {
+      const have = this.trackById.get(t.id);
+      if (have.suggested) have.requested = true;
+      return have;
+    }
     const track = { ...t, requested: true };
+    enrichFromRekordbox([track], this.d.library.tracks.filter((x) => x.source === 'rekordbox'));
+    this.d.library.tracks.push(track);
+    this.trackById.set(track.id, track);
+    return track;
+  }
+
+  /** A Spotify search result someone lined up for a genre. Not open for votes until that genre plays. */
+  addSuggestedTrack(t) {
+    if (this.trackById.has(t.id)) return this.trackById.get(t.id);
+    const track = { ...t, suggested: true };
     enrichFromRekordbox([track], this.d.library.tracks.filter((x) => x.source === 'rekordbox'));
     this.d.library.tracks.push(track);
     this.trackById.set(track.id, track);
@@ -217,13 +237,19 @@ export class Store {
 
   // ---------- pool ----------
   genresOf(track) {
-    return trackGenres(track, this.d.library.playlists, this.settings.genreShortlist);
+    const out = trackGenres(track, this.d.library.playlists, this.settings.genreShortlist);
+    for (const [g, q] of Object.entries(this.d.genreQueues)) if (q[track.id] && !out.includes(g)) out.push(g);
+    return out;
   }
 
   inPool(track) {
     const s = this.settings;
     if (track.source === 'deck') return false;
+    // Songs the crowd lined up for the genre that is playing now are always open
+    const active = this.d.session.activeGenre;
+    if (active && this.d.genreQueues[active]?.[track.id]) return true;
     if (track.requested) return !!s.sources.openSpotify;
+    if (track.suggested) return false;
     const enabled = new Set(s.enabledGenres);
     const genres = this.genresOf(track);
     const inPl = s.sources.playlists ? this.d.library.playlists.some((p) => p.votable && p.trackIds.includes(track.id)) : null;
@@ -334,9 +360,85 @@ export class Store {
     this.d.session.activeGenre = genre || null;
     this.d.session.lastSwitchAt = Date.now();
     if (this.settings.genreRule.resetOnSwitch) this.d.genreVotes = {};
+    const moved = genre ? this.releaseQueue(genre) : 0;
     this.updateLeader();
     this.changed();
+    return { ok: true, queuedVotes: moved };
+  }
+
+  // ---------- per-genre suggestion queues ----------
+  /** Lined-up songs for a genre, most backed first. */
+  genreQueue(genre, deviceId = null) {
+    const q = this.d.genreQueues[genre] || {};
+    const played = new Set(this.d.session.history.map((h) => h.trackId));
+    return Object.entries(q)
+      .filter(([id]) => this.trackById.has(id) && !played.has(id))
+      .map(([id, e]) => ({ track: pub(this.trackById.get(id)), n: e.by.length, mine: !!deviceId && e.by.includes(deviceId), t: e.t }))
+      .sort((a, b) => b.n - a.n || a.t - b.t);
+  }
+
+  /** Back (or line up) a song for a genre that is not playing yet. Free: no vote tokens. Second tap takes your backing off. */
+  suggest(deviceId, genre, trackId, { remove = false } = {}) {
+    const s = this.settings;
+    if (!s.suggestions.enabled && !remove) return { ok: false, error: 'Lining up songs is off tonight' };
+    if (!s.enabledGenres.includes(genre)) return { ok: false, error: 'Not in tonight\'s genre list' };
+    if (genre === this.d.session.activeGenre) return { ok: false, error: `${genre} is playing now, vote for it on the Tracks tab` };
+    const t = this.trackById.get(trackId);
+    if (!t || t.source === 'deck') return { ok: false, error: 'Unknown track' };
+    if (this.d.session.history.some((h) => h.trackId === trackId)) return { ok: false, error: 'Already played tonight' };
+    const q = (this.d.genreQueues[genre] ||= {});
+    const e = q[trackId];
+    if (remove) {
+      if (e) {
+        e.by = e.by.filter((d) => d !== deviceId);
+        if (!e.by.length) delete q[trackId];
+        this.changed();
+      }
+      return { ok: true };
+    }
+    if (e?.by.includes(deviceId)) return { ok: true, already: true };
+    const mine = Object.values(q).filter((x) => x.by.includes(deviceId)).length;
+    if (mine >= s.suggestions.perGuestPerGenre) return { ok: false, error: `You have ${mine} songs lined up for ${genre}, take one off first` };
+    if (e) e.by.push(deviceId);
+    else q[trackId] = { by: [deviceId], t: Date.now() };
+    this.changed();
     return { ok: true };
+  }
+
+  /** DJ takes a song out of a genre's line-up. */
+  dropSuggestion(genre, trackId) {
+    if (this.d.genreQueues[genre]) delete this.d.genreQueues[genre][trackId];
+    this.changed();
+    return { ok: true };
+  }
+
+  /** The genre went live: everyone who backed a lined-up song now has a fresh vote on it (no tokens spent). */
+  releaseQueue(genre) {
+    const q = this.d.genreQueues[genre];
+    if (!q) return 0;
+    const now = Date.now();
+    const played = new Set(this.d.session.history.map((h) => h.trackId));
+    const have = new Set(this.d.votes.map((v) => `${v.trackId}|${v.deviceId}`));
+    let n = 0;
+    for (const [trackId, e] of Object.entries(q)) {
+      if (played.has(trackId) || !this.trackById.has(trackId)) continue;
+      for (const deviceId of e.by) {
+        if (have.has(`${trackId}|${deviceId}`)) continue;
+        this.d.votes.push({ trackId, deviceId, t: now, queued: genre });
+        have.add(`${trackId}|${deviceId}`);
+        n += 1;
+      }
+    }
+    return n;
+  }
+
+  queueSummary() {
+    const out = {};
+    for (const g of this.settings.enabledGenres) {
+      const list = this.genreQueue(g);
+      if (list.length) out[g] = { count: list.length, top: list.slice(0, 5).map((x) => ({ track: x.track, n: x.n })) };
+    }
+    return out;
   }
 
   // ---------- chat ----------
@@ -520,7 +622,7 @@ export class Store {
   resetNight() {
     const keep = { settings: this.d.settings, library: this.d.library };
     this.d = { ...emptyData(), ...keep };
-    this.d.library.tracks = this.d.library.tracks.filter((t) => !t.requested && t.source !== 'deck');
+    this.d.library.tracks = this.d.library.tracks.filter((t) => !t.requested && !t.suggested && t.source !== 'deck');
     this.reindex();
     this.changed();
     return { ok: true };
@@ -588,6 +690,7 @@ export class Store {
       startedAt: s.startedAt,
       curve: this.curve(),
       genre: this.genreStatus(),
+      queues: this.queueSummary(),
       genreJump,
       poolSize: pool.length,
       history: s.history.slice(-20).map((h) => ({ t: h.t, track: pub(this.trackById.get(h.trackId)) })),

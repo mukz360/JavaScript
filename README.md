@@ -101,7 +101,21 @@ All weights and limits are in Settings.
 
 **Genre vote:** each phone has one genre vote. The console marks a genre **Ready to switch** when it leads by 10+ points for 2 minutes, at least 10 minutes after your last switch. It is only an indicator: nothing changes until you press Switch.
 
+**Lining up songs for a genre:** on the Genre vote tab, guests can pick any genre that is not playing and add songs to its list, searching your whole library and, when Spotify is connected, all of Spotify (this works even with open Spotify requests off). Others can +1 a song already on the list. It costs no vote tokens; each guest can back up to 5 songs per genre. When you switch to that genre, every lined-up song joins the pool and each backer's support becomes a fresh vote, so the crowd board is ready straight away. The console shows what is lined up under each genre with a × to remove songs, and Sources has a switch to turn this off.
+
 **Fair votes:** each phone gets 2 votes and regains one every 5 minutes.
+
+## Trippy visuals on the TV
+
+The TV can show music-reactive WebGL visuals, either behind the queue or full screen (with just Now playing and the vote QR code on top). Turn them on in the console's **TV visuals** card and pick a style: Kaleidoscope, Tunnel or Liquid, plus an intensity.
+
+What drives them, best first:
+
+1. **Rekordbox beat grid** via rkbx_link (same setup as the deck info below): pulses land exactly on the beat, the tempo follows your pitch fader, and the colours shift when the phrase changes.
+2. **Live sound**: press *Listen to an audio input* in the console on the Mac (it must be opened at http://127.0.0.1 for the browser to allow the microphone). The Mac's mic hearing the room works fine; bass makes the visuals swell and warp, highs add shimmer, and kicks set the beat when rkbx_link isn't running.
+3. **Nothing connected**: it free-runs at the playing track's BPM.
+
+Kept TV friendly: it renders below full resolution and drops further if the TV struggles, and there are no strobes or hard flashes (the beat is a smooth swell). Very old TV browsers without WebGL just keep the normal screen.
 
 ## Showing what is on the decks (with artwork)
 
