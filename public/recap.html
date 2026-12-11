@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tonight's recap</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+body{padding:16px 16px 40px;max-width:720px;margin:0 auto}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.stats div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stats b{display:block;font-size:24px}
+.stats span{font-size:13px;color:var(--dim)}
+@media(max-width:420px){.stats{grid-template-columns:repeat(2,1fr)}}
+section{margin-top:18px}
+section h2{font-size:18px}
+.save{display:block;text-align:center;padding:14px;border-radius:12px;background:#1db954;color:#06150b;font-weight:800;text-decoration:none;font-size:18px}
+ol{margin:0;padding-left:1.6em}
+ol li{padding:6px 0;border-bottom:1px solid var(--line)}
+.emo{font-size:22px;margin-right:12px;white-space:nowrap}
+</style>
+</head>
+<body>
+<h1 id="title" style="font-size:26px">Tonight's recap</h1>
+<div class="meta" id="sub"></div>
+<div id="body"><p class="dim">Loading…</p></div>
+<script src="/static/live.js"></script>
+<script>
+(function () {
+  var esc = Live.esc;
+  function $(id) { return document.getElementById(id); }
+  function load() {
+    Live.api('GET', '/api/recap', undefined, function (R) {
+      if (!R.ok) { $('body').innerHTML = '<p class="card">' + esc(R.error || 'Not ready yet') + '</p>'; setTimeout(load, 30000); return; }
+      $('title').textContent = R.partyName || 'Tonight\'s recap';
+      $('sub').textContent = (R.date ? new Date(R.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : '') + (R.hours ? ' · ' + R.hours + ' hours of music' : '');
+      var h = '';
+      h += '<div class="stats"><div><b>' + R.played.length + '</b><span>songs</span></div><div><b>' + R.totalVotes + '</b><span>votes</span></div><div><b>' + R.guestsTakingPart + '</b><span>guests joined in</span></div><div><b>' + R.totalReactions + '</b><span>reactions</span></div></div>';
+      h += R.playlist ? '<a class="save" href="' + esc(R.playlist.url) + '" target="_blank" rel="noopener">Save tonight\'s playlist on Spotify (' + R.playlist.count + ' songs)</a>' : '<p class="card meta">The DJ hasn\'t saved the playlist to Spotify yet. The full list is below.</p>';
+      if (R.peak) h += '<section><h2>The moment</h2><div class="card"><div class="title">' + esc(R.peak.track.title) + '</div><div class="meta">' + esc(R.peak.track.artist) + ' · the crowd\'s energy hit ' + R.peak.score + ' of 100 ' + esc(R.peak.top || '') + '</div></div></section>';
+      if (R.topVoted.length) h += '<section><h2>Most wanted</h2><div class="card">' + R.topVoted.map(function (x, i) {
+        return '<div class="row"><span class="num meta" style="width:1.6em">' + (i + 1) + '.</span><div class="grow">' + Live.trackLine(x.track) + (x.played ? '' : '<span class="tag n">didn\'t make it on</span>') + '</div><b class="num">' + x.votes + '</b></div>';
+      }).join('') + '</div></section>';
+      if (R.topGuests.length) h += '<section><h2>Crowd heroes</h2><div class="card">' + R.topGuests.map(function (g, i) {
+        var bits = [];
+        if (g.votes) bits.push(g.votes + (g.votes === 1 ? ' vote' : ' votes'));
+        if (g.requests) bits.push(g.requests + (g.requests === 1 ? ' request' : ' requests'));
+        if (g.lineups) bits.push(g.lineups + ' lined up');
+        if (g.reactions) bits.push(g.reactions + (g.reactions === 1 ? ' reaction' : ' reactions'));
+        return '<div class="row"><div class="grow"><span class="title">' + ['🥇', '🥈', '🥉', '4.', '5.'][i] + ' ' + esc(g.name) + '</span><div class="meta">' + esc(bits.join(' · ')) + '</div></div></div>';
+      }).join('') + '</div></section>';
+      if (R.emojis.length) h += '<section><h2>Reactions</h2><div class="card">' + R.emojis.map(function (x) { return '<span class="emo">' + esc(x.e) + ' ' + x.n + '</span>'; }).join('') + '</div></section>';
+      h += '<section><h2>Everything we played</h2><div class="card"><ol>' + R.played.map(function (p) {
+        var link = p.track.source === 'spotify' && p.track.id.indexOf('sp:') === 0 ? ' <a href="https://open.spotify.com/track/' + esc(p.track.id.slice(3)) + '" target="_blank" rel="noopener">Spotify</a>' : '';
+        return '<li><span class="title">' + esc(p.track.title) + '</span> <span class="meta">' + esc(p.track.artist) + ' · ' + new Date(p.t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '</span>' + link + '</li>';
+      }).join('') + '</ol></div>' + (R.played.length ? '<button class="ghost" id="copy" style="margin-top:10px;width:100%">Copy the list</button>' : '') + '</section>';
+      $('body').innerHTML = h;
+      var c = $('copy');
+      if (c) c.addEventListener('click', function () {
+        var text = R.played.map(function (p, i) { return (i + 1) + '. ' + p.track.artist + ' – ' + p.track.title; }).join('\n');
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { Live.toast('Copied'); }, function () { Live.toast('Could not copy'); });
+      });
+    });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

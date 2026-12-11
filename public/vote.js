@@ -60,6 +60,9 @@
     }).join('') : '<div class="meta">No votes yet. Be the first.</div>';
 
     $('spotifyBox').classList.toggle('hidden', !S.settings.openSpotify);
+    $('reqLeft').textContent = S.me.requestsLeft === null ? '' : S.me.requestsLeft > 0 ? 'You can request ' + S.me.requestsLeft + ' more new song' + (S.me.requestsLeft === 1 ? '' : 's') + ' tonight.' : 'You have used your new requests for tonight. You can still vote for songs already up.';
+    renderReacts();
+    $('recapLink').classList.toggle('hidden', !S.settings.recap);
     renderPool();
     renderSp();
 
@@ -78,6 +81,16 @@
     $('chatOff').classList.toggle('hidden', S.settings.chat);
     $('chat').innerHTML = S.chat.map(function (m) { return '<div class="msg"><b>' + esc(m.name) + '</b> ' + esc(m.text) + '</div>'; }).join('') || '<div class="meta">No messages yet.</div>';
     $('composer').classList.toggle('hidden', tab !== 'chat' || !S.settings.chat);
+  }
+
+  var reactSig = '';
+  function renderReacts() {
+    var list = S.settings.reactions || [];
+    $('reacts').classList.toggle('hidden', !list.length);
+    var sig = list.join('');
+    if (sig === reactSig) return;
+    reactSig = sig;
+    $('reacts').innerHTML = list.map(function (e) { return '<button type="button" data-react="' + esc(e) + '" aria-label="Send ' + esc(e) + ' to the TV">' + esc(e) + '</button>'; }).join('');
   }
 
   function renderPool() {
@@ -155,9 +168,14 @@
 
   // ----- events -----
   document.addEventListener('click', function (e) {
-    var el = e.target.closest ? e.target.closest('[data-vote],[data-genre],[data-lgenre],[data-suggest]') : null;
+    var el = e.target.closest ? e.target.closest('[data-vote],[data-genre],[data-lgenre],[data-suggest],[data-react]') : null;
     if (!el) return;
-    if (el.hasAttribute('data-lgenre')) {
+    if (el.hasAttribute('data-react')) {
+      el.classList.add('pop');
+      setTimeout(function () { el.classList.remove('pop'); }, 150);
+      if (navigator.vibrate) navigator.vibrate(15);
+      Live.api('POST', '/api/react', { emoji: el.getAttribute('data-react') }, function (j) { if (!j.ok) Live.toast(j.error || 'Could not send'); });
+    } else if (el.hasAttribute('data-lgenre')) {
       lGenre = el.getAttribute('data-lgenre');
       lQueue = [];
       lRes = [];

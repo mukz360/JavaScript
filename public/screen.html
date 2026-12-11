@@ -69,6 +69,24 @@ body.viz-full #vizOverlay{display:flex;position:fixed;left:2vw;right:2vw;bottom:
 #vizOverlay .vq{display:flex;align-items:center;background:rgba(10,4,7,.55);border-radius:1vw;padding:.8vw}
 #vizOverlay .vq .qr{width:7vw;height:7vw}
 #vizOverlay .vq span{margin-left:.8vw;font-size:1.1rem;font-weight:700}
+/* Guests' emoji taps float up over everything */
+#floats{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:hidden}
+.float{position:absolute;bottom:-6vw;font-size:4.2vw;line-height:1;will-change:transform,opacity;animation:rise 4.6s ease-out forwards;text-shadow:0 0 1.2vw rgba(0,0,0,.6)}
+@keyframes rise{0%{transform:translate(0,0) scale(.6);opacity:0}12%{opacity:1;transform:translate(0,-10vh) scale(1)}100%{transform:translate(var(--dx),-88vh) scale(1.15);opacity:0}}
+@media (prefers-reduced-motion:reduce){.float{animation:fade 3s ease-out forwards;bottom:8vw}@keyframes fade{0%,100%{opacity:0}20%,70%{opacity:1}}}
+.energy{display:flex;align-items:center;margin-left:1.4vw}
+.energy .m{width:10vw;height:.6vw;background:var(--line);border-radius:.3vw;margin:0 .6vw;overflow:hidden}
+.energy .m div{height:100%;background:linear-gradient(90deg,#ffc65c,#ff5d6c);transition:width 1.2s ease}
+/* End of night recap on the TV */
+#recapView{display:none;flex:1;min-height:0}
+body.recap-on .wrap{display:none}
+body.recap-on #recapView{display:flex}
+#recapView .col{flex:1;display:flex;flex-direction:column;min-height:0}
+#recapView .col+.col{margin-left:1.6vw}
+.big{font-size:3.4rem;font-weight:800;line-height:1}
+.stats{display:flex}
+.stats>div{flex:1}
+.stats>div+div{margin-left:1vw}
 </style>
 </head>
 <body>
@@ -96,7 +114,19 @@ body.viz-full #vizOverlay{display:flex;position:fixed;left:2vw;right:2vw;bottom:
     </div>
   </div>
 </div>
-<div class="foot" style="margin-top:1vw"><span id="target"></span><div class="prog"><div id="progBar" style="width:0"></div></div><span id="progText"></span></div>
+<div id="recapView">
+  <div class="col">
+    <div class="box"><div class="label">Tonight in numbers</div><div class="stats" id="rcStats"></div></div>
+    <div class="box" style="flex:1;overflow:hidden;margin-bottom:0"><div class="label">Most wanted songs</div><div id="rcTop"></div></div>
+  </div>
+  <div class="col">
+    <div class="box qrs"><div class="qr" id="rcQr"></div><div class="qrtext"><b id="rcQrTitle">Scan for the recap</b><span class="dim" id="rcQrText">and save tonight's playlist</span></div></div>
+    <div class="box"><div class="label">Crowd heroes</div><div id="rcGuests"></div></div>
+    <div class="box" style="margin-bottom:0"><div class="label">The moment</div><div id="rcPeak"></div></div>
+  </div>
+</div>
+<div class="foot" style="margin-top:1vw"><span id="target"></span><div class="prog"><div id="progBar" style="width:0"></div></div><span id="progText"></span><span class="energy" id="energyWrap"><span>Crowd energy</span><span class="m"><div id="energyBar" style="width:0"></div></span><span id="energyText"></span></span></div>
+<div id="floats" aria-hidden="true"></div>
 <div class="off tag r hidden" id="offline">Reconnecting…</div>
 <div id="vizOverlay"><div class="np"><div class="label" id="vizLabel">Now playing</div><div class="t" id="vizTitle"></div><div class="a" id="vizArtist"></div></div><div class="vq"><div class="qr" id="vizQr"></div><span>Scan to vote</span></div></div>
 <script src="/static/live.js"></script>
@@ -181,8 +211,51 @@ body.viz-full #vizOverlay{display:flex;position:fixed;left:2vw;right:2vw;bottom:
     $('vizArtist').textContent = live ? live.artist : '';
     $('vizLabel').textContent = live ? 'Now playing' : '';
     if (S.qrVote) $('vizQr').innerHTML = S.qrVote;
+    // crowd energy from emoji taps
+    var en = S.energy || { score: 0 };
+    $('energyBar').style.width = en.score + '%';
+    $('energyText').textContent = en.score + (en.top ? ' ' + en.top : '');
+    $('energyWrap').classList.toggle('hidden', !(S.settings.reactions && S.settings.reactions.length));
+    renderRecap(S);
   }
-  Visuals.start();
+  function renderRecap(S) {
+    var R = S.recap;
+    document.body.classList.toggle('recap-on', !!R);
+    if (!R) return;
+    $('genreLine').textContent = 'That\'s a wrap';
+    function stat(n, l) { return '<div><div class="big">' + esc(n) + '</div><div class="dim">' + esc(l) + '</div></div>'; }
+    $('rcStats').innerHTML = stat(R.played.length, 'songs played') + stat(R.totalVotes, 'votes') + stat(R.guestsTakingPart, 'guests joined in') + stat(R.totalReactions, 'reactions');
+    var max = 1;
+    R.topVoted.forEach(function (x) { if (x.votes > max) max = x.votes; });
+    $('rcTop').innerHTML = R.topVoted.slice(0, 7).map(function (x, i) {
+      return '<div class="vrow"><div class="t"><div style="font-size:1.4rem;font-weight:700">' + (i + 1) + '. ' + esc(x.track.title) + '</div><div class="dim">' + esc(x.track.artist) + (x.played ? '' : ' · didn\'t make it on') + '</div><div class="vbar' + (i ? ' d' : '') + '" style="width:' + (100 * x.votes) / max + '%"></div></div><div class="cnt">' + x.votes + '</div></div>';
+    }).join('') || '<div class="dim">No votes tonight.</div>';
+    $('rcGuests').innerHTML = R.topGuests.length ? R.topGuests.map(function (g, i) {
+      var bits = [];
+      if (g.votes) bits.push(g.votes + (g.votes === 1 ? ' vote' : ' votes'));
+      if (g.requests) bits.push(g.requests + (g.requests === 1 ? ' request' : ' requests'));
+      if (g.lineups) bits.push(g.lineups + ' lined up');
+      return '<div class="msg"><b>' + ['🥇', '🥈', '🥉', '4.', '5.'][i] + ' ' + esc(g.name) + '</b> <span class="dim">' + esc(bits.join(' · ')) + '</span></div>';
+    }).join('') : '<div class="dim">Everyone kept it anonymous.</div>';
+    $('rcPeak').innerHTML = R.peak ? '<div style="font-size:1.5rem;font-weight:800">' + esc(R.peak.track.title) + '</div><div class="dim">' + esc(R.peak.track.artist) + ' · energy hit ' + R.peak.score + (R.peak.top ? ' ' + esc(R.peak.top) : '') + '</div>' : '<div class="dim">Tap the emojis next time!</div>';
+    if (S.qrRecap) $('rcQr').innerHTML = S.qrRecap;
+    $('rcQrTitle').textContent = R.playlist ? 'Save tonight\'s playlist' : 'Scan for the recap';
+    $('rcQrText').textContent = R.playlist ? R.playlist.count + ' songs on Spotify' : S.recapUrl.replace(/^https?:\/\//, '');
+  }
+  var floating = 0;
+  function floatEmoji(e) {
+    if (floating > 36 || document.hidden) return; // keep slow TV browsers smooth
+    var el = document.createElement('div');
+    el.className = 'float';
+    el.textContent = e;
+    el.style.left = (4 + Math.random() * 88) + '%';
+    el.style.setProperty('--dx', ((Math.random() - 0.5) * 16).toFixed(1) + 'vw');
+    el.style.animationDuration = (3.8 + Math.random() * 1.6).toFixed(2) + 's';
+    $('floats').appendChild(el);
+    floating += 1;
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); floating -= 1; }, 5600);
+  }
+  Visuals.start(null, floatEmoji);
   Live.connect('screen', function (S) { $('offline').classList.add('hidden'); render(S); }, function (ok) { $('offline').classList.toggle('hidden', ok); });
 })();
 </script>

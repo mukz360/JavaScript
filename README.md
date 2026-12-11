@@ -92,6 +92,42 @@ Every few seconds the engine scores each track friends can pick from:
 
 All weights and limits are in Settings.
 
+### Crowd picks that mix
+
+A second card on the console takes the crowd's **top 8 voted songs** and re-ranks them purely by how cleanly each one mixes out of the live deck, as a score out of 100:
+
+| Part | Points | How |
+|---|---|---|
+| Key | 60 | Same Camelot fit as above (same key 60, ±1 54, relative 51, +2 boost 33, clash 0) |
+| Tempo | 40 | 40 with no pitch change, falling to 0 at your pitch limit (±6%), using half or double time when closer |
+
+Each row says why, for example `+1 (8A → 9A) · +1.6% pitch`, and red ones say they need a bridge track or a wait. The card also lists the **safe keys** from what is playing (same, ±1, relative, +2), so you can eyeball the Rekordbox browser.
+
+## Fair play
+
+So one loud group can't own the night (all in the console's **Fair play** card):
+
+- **Request cap:** each phone can add 3 brand new songs from Spotify per night (0 = no cap). Voting for songs already up is never capped beyond the usual vote tokens. Phones show how many requests they have left.
+- **Artist rest:** after an artist plays, their other songs rest for 30 minutes. They can't be voted for, and the engine won't suggest them; phones and the TV show *Artist resting*. Credits like "A feat. B" or "A & B" count for each artist.
+- **Veto:** every track on the console has a Veto button. Its votes come off and the vote tokens go back to the guests who spent them; it can't be voted for, requested or lined up again tonight. The Fair play card lists vetoes with Undo.
+
+## Reactions and the energy meter
+
+Phones get a row of emoji buttons (🔥 🙌 ❤️ 💃 🤯) under Now playing. Each tap floats up across the TV, over the visuals too, and feeds a **crowd energy** score (0 to 100) shown big on the console and small at the bottom of the TV, with a trend arrow and the most used emoji.
+
+The score is taps per minute per connected phone over the last minute, squashed so a few keen guests can't max it out alone. Each phone is limited to 20 taps a minute, muted phones are silently ignored, and the TV caps how many float at once so slow TV browsers stay smooth. Switch reactions off in Fair play.
+
+## End of the night recap
+
+The **End of the night** card on the console:
+
+- **Show the recap on the TV and phones** turns the TV into a wrap-up screen (songs played, votes, guests, reactions, most wanted songs, crowd heroes, the peak energy moment, and a QR code), and adds a recap button to every phone. The recap page is at `/recap`; until you switch it on only you can see it (Preview recap).
+- **Make the Spotify playlist** saves every song played tonight, in order, as a public playlist on your Spotify account, named after the party and date. Songs from Rekordbox are matched on Spotify by ISRC or title and artist; any it can't find are listed. Guests open it from the recap page.
+
+Making playlists needs extra Spotify permission: if you connected Spotify before this version, press Disconnect then Connect once. It uses the February 2026 Web API endpoints (`POST /me/playlists`, `POST /playlists/{id}/items`); Spotify's development mode has had reports of 403 errors on playlist creation, so try it in the dress rehearsal. The recap's song list works either way.
+
+Crowd heroes only shows guests who entered a name, and ranks them by votes, requests (count double) and lined up songs.
+
 ## What friends can pick from
 
 - **Playlists you ticked**, **genres you enabled** and **open Spotify search**: each on/off.
@@ -127,6 +163,17 @@ There are two ways to fill them.
 |---|---|---|
 | Automatic: rkbx_link | A free tool that reads Rekordbox's memory and sends each deck's title, artist and BPM as OSC (UDP) messages. Crowd DJ listens on `127.0.0.1:4460`, its default. | Set up once, then hands free |
 | Manual: **Crossfaded** button | Tap once after each mix. The other deck goes live and the deck you left is filled with your locked pick, or else the crowd's best mixable track. Load something different? Tap D1 or D2 on it. On a phone the button sits at the bottom of the DJ page. | Always works, any Rekordbox version |
+
+### DDJ-FLX4 deck detection (no rkbx_link needed)
+
+The console can read the FLX4 directly over MIDI, alongside Rekordbox (macOS lets several apps listen to the same controller):
+
+- **LOAD** on a deck puts the current Up next pick (your locked one, else the crowd's best mixable track) on that deck in the app. Load the track the console suggests and the queue stays honest; it shows *On the deck* on phones and the TV.
+- **PLAY plus the faders** decide which deck the room hears: once one deck alone is playing with its channel fader and crossfader open for 2 seconds, it goes live, which marks its song as played and clears its votes. During a blend, when both are up, nothing changes.
+
+Turn it on with **Connect DDJ-FLX4** in the Decks card. That uses Web MIDI, so open the console in Chrome or Edge on the Mac at http://127.0.0.1 (Safari has no Web MIDI). For a headless option run `python3 bridge/flx4_midi.py --token YOUR_TOKEN` (needs `pip3 install mido python-rtmidi`).
+
+Limits: MIDI can't tell which track you picked in the Rekordbox browser, so if you load something other than the suggestion, tap D1 or D2 on it. Play state is a guess from button presses (cue juggling can confuse it), so the faders do most of the work. When rkbx_link is sending data it wins, because it reads the real titles; MIDI then only reports. Message numbers are from the Mixxx FLX4 mapping (LOAD `0x96 0x46/0x47`, PLAY `0x90/0x91 0x0B`, channel faders CC `0x13`, crossfader `0xB6` CC `0x1F`).
 
 ### rkbx_link setup
 
@@ -170,7 +217,7 @@ A bridge or script can also push decks directly: `POST /api/bridge/decks` with `
 }
 ```
 
-Tools: `get_now_playing`, `get_recommendations`, `get_vote_board`, `get_genre_vote`, `search_library`, `lock_next`, `mark_playing`, `switch_genre`, `set_sources`.
+Tools: `get_now_playing`, `get_recommendations`, `get_vote_board`, `get_genre_vote`, `search_library`, `lock_next`, `mark_playing`, `switch_genre`, `set_sources`, `veto`.
 
 ## Hosting
 
@@ -180,23 +227,25 @@ GitHub holds the code. The app itself runs on your Mac, because GitHub Pages onl
 
 ```
 server/index.js     HTTP server, routes, live updates (Server-Sent Events), QR codes
-server/state.js     settings, library, pool rules, votes, genre vote, chat, the set
-server/engine.js    Camelot keys, tempo curve, ranking, bridge tracks (pure, tested)
+server/state.js     settings, library, pool rules, votes, genre vote, chat, the set, fair play, reactions, recap
+server/engine.js    Camelot keys, tempo curve, ranking, bridge tracks, mix hints (pure, tested)
+server/midi.js      DDJ-FLX4 MIDI: LOAD, PLAY and faders to deck state
 server/library.js   Rekordbox XML parsing, Spotify/Rekordbox matching, genres
 server/spotify.js   Spotify PKCE login, playlists, search; GetSongBPM lookup
 server/demo.js      invented sample library for npm run demo
-public/             vote (phone), screen (TV), dj (console)
-bridge/             Rekordbox reader (Python, pyrekordbox)
+public/             vote (phone), screen (TV), dj (console), recap
+bridge/             Rekordbox reader (Python, pyrekordbox), FLX4 MIDI listener (mido)
+docs/               plan, dress rehearsal checklist
 mcp/                MCP server for Claude
 test/               npm test
 ```
 
 ## Status and known gaps
 
-- **Tested here:** engine, pool rules, votes, chat and the HTTP flow, OSC parsing and the deck display (`npm test`, 19 tests), the OSC listener with simulated rkbx_link packets over UDP, and all three pages driven in a headless browser with demo data.
+- **Tested here:** engine, pool rules, votes, chat and the HTTP flow, OSC parsing and the deck display (`npm test`, 31 tests), the OSC listener with simulated rkbx_link packets over UDP, and all three pages driven in a headless browser with demo data.
 - **Not yet tested on real accounts:** the Spotify login and playlist loading (written to the current Web API, with a fallback for the playlist items endpoint), the GetSongBPM endpoint, and the Rekordbox bridge against a real Rekordbox 7 library. Run `bridge/rekordbox_bridge.py report` first and share the output if anything looks wrong.
 - **Not tested with the real rkbx_link** on a Mac: the OSC addresses follow its documentation, but its Mac build is experimental and version specific.
-- **Not built:** reading the FLX4's MIDI messages to detect the live deck. rkbx_link or the **Live now** buttons cover this for now.
+- **Not tested on real hardware:** FLX4 MIDI deck detection (tested with recorded message sequences only) and Spotify playlist creation. Work through [docs/dress-rehearsal.md](docs/dress-rehearsal.md) before the party.
 - Settings, votes and chat are saved in `data/` (not committed). **Reset the night** clears votes, chat and history but keeps your library and settings.
 
 The vendored QR code generator (`server/vendor/qrcode.cjs`) is © Kazuhiko Arase, MIT licence.

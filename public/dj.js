@@ -46,6 +46,12 @@
     $('kProgLabel').textContent = 'of ' + d.settings.curve.lengthMin / 60 + ' hour set';
     $('kPool').textContent = S.poolSize;
     $('kPhones').textContent = d.devices;
+    var en = S.energy || { score: 0 };
+    $('kEnergy').textContent = en.score + (en.trend === 'up' ? ' ↑' : en.trend === 'down' ? ' ↓' : '') + (en.top ? ' ' + en.top : '');
+    $('kEnergyLabel').textContent = 'crowd energy · ' + en.perMin + ' taps/min';
+    $('kEnergyBar').style.width = en.score + '%';
+    renderHints();
+    renderFair();
     $('startSet').textContent = S.startedAt ? 'Restart set clock' : 'Start set clock';
 
     $('decks').innerHTML = S.decks.map(function (dk) {
@@ -86,12 +92,12 @@
       if (r.needsConfirm) tag += ' <span class="tag y">Check BPM/key</span>';
       return '<div class="rec"><div class="row" style="padding:0;border:0"><div class="grow">' + Live.trackLine(r.track) + '</div><div class="nowrap num"><b>' + Math.round(r.votes * 10) / 10 + '</b> <span class="meta">votes</span></div></div>' +
         '<div class="why">' + tag + ' ' + esc(r.reasons) + '</div>' +
-        '<div class="acts"><button class="small ghost" data-deck="1" data-id="' + esc(r.track.id) + '">D1</button><button class="small ghost" data-deck="2" data-id="' + esc(r.track.id) + '">D2</button><button class="small ghost" data-lock="' + esc(r.track.id) + '">Lock as next</button><button class="small" data-play="' + esc(r.track.id) + '">Playing now</button></div></div>';
+        '<div class="acts"><button class="small ghost" data-veto="' + esc(r.track.id) + '" aria-label="Veto ' + esc(r.track.title) + '">Veto</button><button class="small ghost" data-deck="1" data-id="' + esc(r.track.id) + '">D1</button><button class="small ghost" data-deck="2" data-id="' + esc(r.track.id) + '">D2</button><button class="small ghost" data-lock="' + esc(r.track.id) + '">Lock as next</button><button class="small" data-play="' + esc(r.track.id) + '">Playing now</button></div></div>';
     }).join('') : '<div class="meta">The pool is empty. Tick playlists below or turn on a source.</div>';
 
     $('board').innerHTML = S.board.length ? S.board.map(function (it) {
       var extra = it.bridge ? '<div class="why">Play <b>' + esc(it.bridge.title) + '</b> (' + esc(Live.keyTag(it.bridge)) + ') first to reach it</div>' : '';
-      return '<div class="row"><div class="grow">' + Live.trackLine(it.track) + extra + '</div><div class="nowrap">' + Live.statusTag(it) + ' <b>' + it.votes + '</b></div></div>';
+      return '<div class="row"><div class="grow">' + Live.trackLine(it.track) + extra + '</div><div class="nowrap">' + Live.statusTag(it) + ' <b>' + it.votes + '</b> <button class="small ghost" data-veto="' + esc(it.track.id) + '" aria-label="Veto ' + esc(it.track.title) + '">Veto</button></div></div>';
     }).join('') : '<div class="meta">No votes yet.</div>';
 
     $('history').innerHTML = S.history.length ? S.history.slice().reverse().map(function (h) { return h.track ? esc(h.track.title) + ' – ' + esc(h.track.artist) : ''; }).join('<br>') : 'Nothing played yet.';
@@ -153,6 +159,34 @@
     if (!settingsDrawn) drawSettings();
   }
 
+  function renderHints() {
+    var H = S.hints;
+    if (!H) return;
+    $('hintFrom').innerHTML = H.from ? 'Out of <b>' + esc(H.from.track.title) + '</b>' + (H.from.bpm ? ' at ' + Math.round(H.from.bpm * 10) / 10 + ' BPM' : '') + (H.from.key ? ' in ' + esc(H.from.key) : '') + '. Top voted songs, best mix first (key 60, tempo 40).' : 'Nothing playing yet. Once a deck is live, the top voted songs are ranked by how well they mix out of it.';
+    $('safeKeys').innerHTML = H.safeKeys.length ? 'Safe keys now: ' + H.safeKeys.map(function (k) { return '<span class="tag n" title="' + esc(k.move) + '">' + esc(k.key) + '</span>'; }).join(' ') : '';
+    $('hints').innerHTML = H.rows.length ? H.rows.map(function (r) {
+      var col = r.score === null ? 'n' : !r.ok ? 'r' : r.score >= 75 ? 'g' : 'y';
+      var label = r.score === null ? '–' : r.score;
+      return '<div class="rec"><div class="row" style="padding:0;border:0"><span class="tag ' + col + ' num" style="min-width:44px;text-align:center;font-size:15px" title="Mix score out of 100">' + label + '</span><div class="grow">' + Live.trackLine(r.track) + '</div><div class="nowrap num"><b>' + r.votes + '</b> <span class="meta">votes</span></div></div>' +
+        '<div class="why">' + (r.ok ? '' : r.cooldown ? '' : '<span class="tag r">Needs a bridge or wait</span> ') + esc(r.hint) + '</div>' +
+        '<div class="acts"><button class="small ghost" data-deck="1" data-id="' + esc(r.track.id) + '">D1</button><button class="small ghost" data-deck="2" data-id="' + esc(r.track.id) + '">D2</button><button class="small ghost" data-lock="' + esc(r.track.id) + '">Lock as next</button><button class="small ghost" data-veto="' + esc(r.track.id) + '">Veto</button></div></div>';
+    }).join('') : '<div class="meta">No votes yet.</div>';
+  }
+
+  function renderFair() {
+    var s = S.dj.settings;
+    if (document.activeElement !== $('fpCap')) $('fpCap').value = s.fairPlay.requestCap;
+    if (document.activeElement !== $('fpCool')) $('fpCool').value = s.fairPlay.artistCooldownMin;
+    $('sReact').checked = s.reactions.enabled;
+    $('rcShow').checked = s.recap.showGuests;
+    $('vetoed').innerHTML = S.vetoed && S.vetoed.length ? S.vetoed.map(function (v) {
+      return '<div class="row"><div class="grow">' + Live.trackLine(v.track) + '</div><button class="small ghost" data-unveto="' + esc(v.track.id) + '">Undo</button></div>';
+    }).join('') : '<div class="meta">Nothing vetoed. Use Veto on any track.</div>';
+    if (window.DjMidi) window.DjMidi.feed(S.dj.midiFeed || {}, S.dj.settings.midi);
+    $('rcPlaylist').disabled = !S.dj.spotify.connected;
+    $('rcStatus').innerHTML = !S.dj.spotify.connected ? 'Connect Spotify under Library and sources to make the playlist.' : !S.dj.spotifyPlaylists ? 'Reconnect Spotify once (Library and sources, Disconnect then Connect) so the app may create playlists.' : (S.dj.recapPlaylist ? 'Saved: <a href="' + esc(S.dj.recapPlaylist.url) + '" target="_blank" rel="noopener">' + esc(S.dj.recapPlaylist.name) + '</a> (' + S.dj.recapPlaylist.count + ' songs' + (S.dj.recapPlaylist.missing.length ? ', ' + S.dj.recapPlaylist.missing.length + ' not found on Spotify' : '') + '). Making it again creates a fresh copy.' : 'Ready. Uses every song played tonight, in order.');
+  }
+
   function renderPlaylists() {
     var d = S.dj;
     var sig = JSON.stringify(d.playlists) + d.settings.genreShortlist.join();
@@ -212,7 +246,10 @@
   document.addEventListener('click', function (e) {
     var el = e.target.closest('button,[data-combine]');
     if (!el) return;
-    if (el.hasAttribute('data-play')) post('/api/dj/playing', { trackId: el.getAttribute('data-play') }, 'Now playing updated');
+    if (el.hasAttribute('data-veto')) post('/api/dj/veto', { trackId: el.getAttribute('data-veto') }, null, function (r) { if (r.ok) Live.toast('Vetoed' + (r.refunded ? ', ' + r.refunded + ' vote' + (r.refunded === 1 ? '' : 's') + ' refunded' : '')); });
+    else if (el.hasAttribute('data-unveto')) post('/api/dj/veto', { trackId: el.getAttribute('data-unveto'), undo: true }, 'Back in play');
+    else if (el.id === 'rcPlaylist') { el.disabled = true; Live.toast('Finding tonight\'s songs on Spotify…'); post('/api/dj/recap/playlist', {}, null, function (r) { el.disabled = false; if (r.ok) Live.toast('Playlist saved: ' + r.count + ' songs'); }); }
+    else if (el.hasAttribute('data-play')) post('/api/dj/playing', { trackId: el.getAttribute('data-play') }, 'Now playing updated');
     else if (el.hasAttribute('data-deck')) post('/api/dj/deck', { n: Number(el.getAttribute('data-deck')), trackId: el.getAttribute('data-id') }, 'Loaded on deck ' + el.getAttribute('data-deck'));
     else if (el.id === 'xfade' || el.hasAttribute('data-xfade')) post('/api/dj/crossfade', {}, null, function (r) { if (r.ok) Live.toast(r.loaded ? 'Deck ' + r.live + ' live. Next up: ' + r.loaded : 'Deck ' + r.live + ' live'); });
     else if (el.hasAttribute('data-deck-live')) post('/api/dj/deck', { n: Number(el.getAttribute('data-deck-live')), live: true }, 'Deck ' + el.getAttribute('data-deck-live') + ' is live');
@@ -239,6 +276,10 @@
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (el.hasAttribute('data-src')) { var p = { sources: {} }; p.sources[el.getAttribute('data-src')] = el.checked; post('/api/dj/settings', p); }
+    else if (el.id === 'fpCap') post('/api/dj/settings', { fairPlay: { requestCap: Number(el.value) } }, 'Request cap saved');
+    else if (el.id === 'fpCool') post('/api/dj/settings', { fairPlay: { artistCooldownMin: Number(el.value) } }, 'Artist rest saved');
+    else if (el.id === 'sReact') post('/api/dj/settings', { reactions: { enabled: el.checked } }, el.checked ? 'Reactions on' : 'Reactions off');
+    else if (el.id === 'rcShow') post('/api/dj/settings', { recap: { showGuests: el.checked } }, el.checked ? 'Recap is on the TV and phones' : 'Recap hidden');
     else if (el.id === 'sFollow') post('/api/dj/settings', { followGenre: el.checked });
     else if (el.id === 'sSuggest') post('/api/dj/settings', { suggestions: { enabled: el.checked } }, el.checked ? 'Guests can line up songs' : 'Lining up songs is off');
     else if (el.id === 'sFreeze') post('/api/dj/settings', { freeze: el.checked }, el.checked ? 'Track votes frozen' : 'Track votes open');

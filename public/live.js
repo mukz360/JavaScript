@@ -79,6 +79,8 @@ var Live = (function () {
     if (item.status === 'soon') return '<span class="tag g">Up soon</span>';
     if (item.status === 'mixable') return '<span class="tag g">Fits the mix</span>';
     if (item.status === 'bridge') return '<span class="tag y">2 tracks away</span>';
+    if (item.status === 'ondeck') return '<span class="tag g">On the deck</span>';
+    if (item.status === 'cooldown') return '<span class="tag n">Artist resting</span>';
     return '<span class="tag n">Later tonight</span>';
   }
 

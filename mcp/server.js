@@ -51,6 +51,8 @@ const TOOLS = [
     run: async ({ genre }) => JSON.stringify(await call('POST', '/api/bridge/action', { action: 'switch_genre', genre: genre || null })) },
   { name: 'set_sources', description: 'Turn pick sources on or off: playlists, genres, openSpotify (booleans), and combine mode (either, both, playlists, genres).', inputSchema: { type: 'object', properties: { playlists: { type: 'boolean' }, genres: { type: 'boolean' }, openSpotify: { type: 'boolean' }, combine: { type: 'string', enum: ['either', 'both', 'playlists', 'genres'] } } },
     run: async ({ combine, ...sources }) => JSON.stringify(await call('POST', '/api/bridge/action', { action: 'set_sources', patch: { sources, combine } })) },
+  { name: 'veto', description: 'Veto a track for tonight: its votes are refunded and guests can no longer vote for, request or line it up.', inputSchema: { type: 'object', properties: { trackId: { type: 'string' } }, required: ['trackId'] },
+    run: async ({ trackId }) => JSON.stringify(await call('POST', '/api/bridge/action', { action: 'veto', trackId })) },
 ];
 
 const out = (msg) => process.stdout.write(JSON.stringify(msg) + '\n');

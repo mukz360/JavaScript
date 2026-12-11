@@ -67,6 +67,7 @@ td select{min-height:36px;width:auto}
       <div class="kpi"><b id="kProg">–</b><span id="kProgLabel">set progress</span></div>
       <div class="kpi"><b id="kPool">–</b><span>tracks open for votes</span></div>
       <div class="kpi"><b id="kPhones">–</b><span>phones seen</span></div>
+      <div class="kpi" style="min-width:150px"><b id="kEnergy">–</b><span id="kEnergyLabel">crowd energy</span><div style="height:6px;background:var(--line);border-radius:3px;margin-top:4px;overflow:hidden"><div id="kEnergyBar" style="height:100%;width:0;background:linear-gradient(90deg,var(--warn),var(--acc));transition:width 1s"></div></div></div>
     </div>
     <div style="display:flex;gap:8px"><button class="ghost" id="startSet">Start set clock</button><a class="ghost" href="/screen" target="_blank" style="display:inline-flex;align-items:center;padding:0 14px;border-radius:10px;border:1px solid var(--line);text-decoration:none;color:var(--ink)">Open TV view</a></div>
   </div>
@@ -78,12 +79,22 @@ td select{min-height:36px;width:auto}
         <div class="why" id="xfadeHint" style="margin:4px 0 8px"></div>
         <div class="dk" id="decks"></div>
         <div class="why" id="deckFeed" style="margin-top:6px"></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+          <button class="small ghost" id="midiConnect">Connect DDJ-FLX4</button>
+          <span class="why" id="midiStatus">Reads LOAD, PLAY and the faders so decks update without touching the laptop. Chrome or Edge on the Mac.</span>
+        </div>
       </div>
       <div class="card">
         <h2>Now playing</h2>
         <div id="np" class="meta">Nothing yet. Press "Playing now" on a track.</div>
         <h2 style="margin-top:14px">Up next</h2>
         <div id="next"></div>
+      </div>
+      <div class="card">
+        <h2>Crowd picks that mix</h2>
+        <p class="why" style="margin-top:-4px" id="hintFrom">The top voted songs, ranked by how cleanly each mixes out of the live deck (key 60, tempo 40).</p>
+        <div id="safeKeys" class="why"></div>
+        <div id="hints"></div>
       </div>
       <div class="card">
         <h2>What to play next</h2>
@@ -135,6 +146,26 @@ td select{min-height:36px;width:auto}
         <div class="switch" style="margin-top:8px"><label for="sFollow">Follow active genre<br><span class="why">Track votes narrow to the genre you switched to</span></label><input type="checkbox" id="sFollow"></div>
         <div class="switch"><label for="sFreeze">Freeze track votes</label><input type="checkbox" id="sFreeze"></div>
         <div class="switch"><label for="sSuggest">Let guests line up songs per genre<br><span class="why">Any Spotify song, saved to that genre's list and turned into votes when you switch to it</span></label><input type="checkbox" id="sSuggest"></div>
+      </div>
+      <div class="card">
+        <h2>Fair play</h2>
+        <div class="form" style="grid-template-columns:1fr 1fr">
+          <label>New requests per guest<input type="number" id="fpCap" min="0" max="50"><span class="why">0 = no cap</span></label>
+          <label>Artist rest (min)<input type="number" id="fpCool" min="0" max="240"><span class="why">after a song plays</span></label>
+        </div>
+        <div class="switch" style="margin-top:6px"><label for="sReact">Emoji reactions on the TV</label><input type="checkbox" id="sReact"></div>
+        <div style="margin:10px 0 4px" class="meta">Vetoed tonight (votes refunded)</div>
+        <div id="vetoed"><div class="meta">Nothing vetoed. Use Veto on any track.</div></div>
+      </div>
+      <div class="card">
+        <h2>End of the night</h2>
+        <p class="why" style="margin-top:-4px">Most voted songs, crowd heroes and a Spotify playlist guests can save.</p>
+        <div class="switch"><label for="rcShow">Show the recap on the TV and phones</label><input type="checkbox" id="rcShow"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="small" id="rcPlaylist">Make the Spotify playlist</button>
+          <a class="ghost small" href="/recap" target="_blank" style="display:inline-flex;align-items:center;padding:0 10px;border-radius:10px;border:1px solid var(--line);text-decoration:none;color:var(--ink);min-height:34px;font-size:14px">Preview recap</a>
+        </div>
+        <div class="why" id="rcStatus" style="margin-top:6px"></div>
       </div>
       <div class="card">
         <h2>Chat</h2>
@@ -196,6 +227,7 @@ td select{min-height:36px;width:auto}
 <script src="/static/live.js"></script>
 <script src="/static/dj.js"></script>
 <script src="/static/dj-visuals.js"></script>
+<script src="/static/dj-midi.js"></script>
 <div id="xfadeBar"><button data-xfade="1">Crossfaded ⇄</button></div>
 </body>
 </html>
