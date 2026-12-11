@@ -29,6 +29,10 @@ section h2{font-size:18px;margin:18px 0 6px}
 .art{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:var(--panel2)}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:340px;width:90vw}
 dialog::backdrop{background:rgba(0,0,0,.6)}
+.reacts{display:flex;gap:8px;margin-top:10px}
+.reacts button{flex:1;min-height:48px;padding:0;font-size:26px;background:var(--panel2);border:1px solid var(--line);line-height:1;transition:transform .12s}
+.reacts button.pop{transform:scale(1.25)}
+.recapbar{display:block;margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--acc);color:#1a0a0f;font-weight:700;text-decoration:none;text-align:center}
 </style>
 </head>
 <body>
@@ -36,6 +40,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <h1 id="party" style="font-size:24px">Crowd DJ</h1>
   <div class="np" id="np"><div class="eq pulse"></div><div class="grow" id="npText"><div class="meta">Connecting…</div></div></div>
   <div class="meta" id="genreNow" style="margin-top:6px"></div>
+  <div class="reacts hidden" id="reacts" role="group" aria-label="React on the TV"></div>
+  <a class="recapbar hidden" id="recapLink" href="/recap">See tonight's recap and save the playlist</a>
 </header>
 <nav class="tabs" role="tablist">
   <button role="tab" id="tab-tracks" aria-selected="true" data-tab="tracks">Tracks</button>
@@ -55,6 +61,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <section id="spotifyBox" class="hidden">
       <h2>Not there? Search Spotify</h2>
       <input id="sq" type="search" placeholder="Any song on Spotify" autocomplete="off" aria-label="Search Spotify">
+      <div class="meta" id="reqLeft" style="margin-top:6px"></div>
       <div id="sres" class="card" style="margin-top:8px"><div class="meta">Requests go to the DJ with your vote.</div></div>
     </section>
   </div>

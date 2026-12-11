@@ -7,7 +7,8 @@ import crypto from 'node:crypto';
 
 const AUTH = 'https://accounts.spotify.com';
 const API = 'https://api.spotify.com/v1';
-const SCOPES = 'playlist-read-private playlist-read-collaborative user-read-private';
+// playlist-modify-* lets the end of night recap save a playlist of the night to your account
+const SCOPES = 'playlist-read-private playlist-read-collaborative user-read-private playlist-modify-public playlist-modify-private';
 
 export class Spotify {
   constructor(tokenFile, getClientId, redirectUri) {
@@ -26,6 +27,11 @@ export class Spotify {
 
   get connected() {
     return !!this.tok?.refresh_token;
+  }
+
+  /** Logged in with permission to create playlists (older logins need a reconnect). */
+  get canWritePlaylists() {
+    return this.connected && /playlist-modify-(public|private)/.test(this.tok?.scope || '');
   }
 
   loginUrl() {
@@ -87,6 +93,44 @@ export class Spotify {
       return r.json();
     }
     throw new Error('Spotify rate limit, try again in a minute');
+  }
+
+  async send(method, path, body) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const r = await fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${await this.token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (r.status === 429) {
+        await new Promise((res) => setTimeout(res, Number(r.headers.get('retry-after') || 2) * 1000));
+        continue;
+      }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const err = new Error(`Spotify ${r.status} on ${path}: ${j.error?.message || 'request failed'}`);
+        err.status = r.status;
+        throw err;
+      }
+      return j;
+    }
+    throw new Error('Spotify rate limit, try again in a minute');
+  }
+
+  /** Find the Spotify version of a track from Rekordbox (by ISRC when we have it, else title and artist). */
+  async findTrack({ title, artist, isrc }) {
+    if (isrc) {
+      const hit = (await this.search(`isrc:${isrc}`))[0];
+      if (hit) return hit;
+    }
+    const main = String(artist || '').split(/,|&| feat\.?| ft\.?/i)[0].trim();
+    const cleanTitle = String(title || '').replace(/\s*[([](original|extended|radio|club)[^)\]]*[)\]]/gi, '').trim();
+    const hits = await this.search(`track:${cleanTitle} artist:${main}`);
+    const n = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return hits.find((h) => n(h.title).startsWith(n(cleanTitle).slice(0, 12)) && n(h.artist).includes(n(main).slice(0, 8))) || null;
+  }
+
+  /** Create a playlist on your account and fill it. Uses the February 2026 endpoints (/me/playlists, /items). */
+  async createPlaylist(name, description, uris, { isPublic = true } = {}) {
+    const p = await this.send('POST', '/me/playlists', { name, description, public: isPublic });
+    for (let i = 0; i < uris.length; i += 100) await this.send('POST', `/playlists/${p.id}/items`, { uris: uris.slice(i, i + 100) });
+    return { id: p.id, url: p.external_urls?.spotify || `https://open.spotify.com/playlist/${p.id}`, name: p.name };
   }
 
   async me() {

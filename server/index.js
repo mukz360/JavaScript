@@ -14,6 +14,7 @@ import { Spotify, lookupBpm, toTrack } from './spotify.js';
 import { parseKey, keyLabel } from './engine.js';
 import { DeckFollower, listenOsc } from './osc.js';
 import { Pulse } from './pulse.js';
+import { DeckDetector } from './midi.js';
 
 const require = createRequire(import.meta.url);
 const qrcode = require('./vendor/qrcode.cjs');
@@ -69,6 +70,33 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     });
     oscSock.on('error', (e) => { deckFeed.error = e.message; });
   }
+  // ---------- DDJ-FLX4 over MIDI (Web MIDI in the DJ console, or bridge/flx4_midi.py) ----------
+  // rkbx_link reads the real titles from Rekordbox, so while it is live it wins and MIDI only reports
+  const oscFresh = () => deckFeed.lastAt && Date.now() - deckFeed.lastAt < 10000;
+  const midiFeed = { lastAt: null, last: null };
+  const detector = new DeckDetector({
+    holdMs: store.settings.midi.holdSec * 1000,
+    onLoad: (n) => {
+      if (!store.settings.midi.enabled || oscFresh()) return;
+      const r = store.controllerLoad(n);
+      midiFeed.last = r.ok ? `LOAD deck ${n}: ${r.title}` : `LOAD deck ${n}: ${r.error}`;
+    },
+    onLive: (n) => {
+      if (!store.settings.midi.enabled || oscFresh()) return;
+      if (store.d.session.decks[n]) store.deckLive(n);
+      midiFeed.last = `Deck ${n} is live`;
+    },
+  });
+  const midiIn = (msgs) => {
+    let n = 0;
+    for (const m of Array.isArray(msgs) ? msgs.slice(0, 200) : []) {
+      if (!Array.isArray(m) || m.length < 3) continue;
+      if (detector.handle(m)) n += 1;
+    }
+    midiFeed.lastAt = Date.now();
+    return { ok: true, used: n };
+  };
+
   const ART_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
   // ---------- helpers ----------
@@ -77,6 +105,10 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     return '127.0.0.1';
   };
   const voteUrl = () => store.settings.publicUrl || `http://${lanIp()}:${port}/vote`;
+  const recapUrl = () => {
+    const v = voteUrl();
+    return /\/vote\/?$/.test(v) ? v.replace(/\/vote\/?$/, '/recap') : `${v.replace(/\/$/, '')}/recap`;
+  };
   const qrCache = new Map();
   const qrSvg = (text) => {
     if (!text) return null;
@@ -138,13 +170,14 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
   };
   const publicSettings = () => {
     const s = store.settings;
-    return { openSpotify: s.sources.openSpotify, suggestions: s.suggestions.enabled, perGuestPerGenre: s.suggestions.perGuestPerGenre, spotifySearch: spotify.connected, freeze: s.freeze, chat: s.chat.enabled, followGenre: s.followGenre, enabledGenres: s.enabledGenres, partyName: s.partyName };
+    return { reactions: s.reactions.enabled ? s.reactions.emojis : [], requestCap: s.fairPlay.requestCap, recap: !!s.recap.showGuests, openSpotify: s.sources.openSpotify, suggestions: s.suggestions.enabled, perGuestPerGenre: s.suggestions.perGuestPerGenre, spotifySearch: spotify.connected, freeze: s.freeze, chat: s.chat.enabled, followGenre: s.followGenre, enabledGenres: s.enabledGenres, partyName: s.partyName };
   };
   const personal = (did) => {
     const dev = store.device(did);
     const v = store.settings.voting;
     const nextIn = dev.tokens >= v.maxTokens ? 0 : Math.max(0, Math.ceil((dev.lastRegen + v.regenMin * 60000 - Date.now()) / 1000));
-    return { name: dev.name, tokens: dev.tokens, maxTokens: v.maxTokens, nextTokenIn: nextIn, myVotes: store.d.votes.filter((x) => x.deviceId === did).map((x) => x.trackId), myGenre: store.d.genreVotes[did] || null };
+    const left = store.requestsLeft(did);
+    return { requestsLeft: Number.isFinite(left) ? left : null, name: dev.name, tokens: dev.tokens, maxTokens: v.maxTokens, nextTokenIn: nextIn, myVotes: store.d.votes.filter((x) => x.deviceId === did).map((x) => x.trackId), myGenre: store.d.genreVotes[did] || null };
   };
   const djExtras = () => ({
     settings: store.settings,
@@ -153,6 +186,9 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     spotify: { connected: spotify.connected, hasClientId: !!(store.settings.spotifyClientId || process.env.SPOTIFY_CLIENT_ID), redirectUri: spotify.redirectUri },
     devices: Object.keys(store.d.devices).length,
     deckFeed: { ...deckFeed, listening: !!oscSock && !deckFeed.error },
+    midiFeed: { ...midiFeed, ...detector.status(), rkbxWins: !!oscFresh() },
+    spotifyPlaylists: spotify.canWritePlaylists,
+    recapPlaylist: store.d.recapPlaylist,
     voteUrl: voteUrl(),
     allGenres: ALL_GENRES,
     recs: undefined,
@@ -161,18 +197,20 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
   let snapshot = null;
   const build = () => {
     const c = store.compute();
-    const { recs, ...pubPart } = c;
+    const { recs, hints, vetoed, ...pubPart } = c;
     snapshot = {
-      pub: { ...pubPart, settings: publicSettings(), chat: visibleChat(false) },
+      pub: { ...pubPart, settings: publicSettings(), chat: visibleChat(false), recap: store.settings.recap.showGuests ? store.recap() : null },
       recs: recs.map((r) => ({ ...r, track: pub(r.track) })),
+      hints,
+      vetoed,
       genreRule: store.settings.genreRule,
     };
     return snapshot;
   };
   const payloadFor = (cl) => {
     const s = snapshot || build();
-    if (cl.view === 'dj') return { ...s.pub, recs: s.recs, chat: visibleChat(true), dj: { ...djExtras(), genreRule: s.genreRule } };
-    if (cl.view === 'screen') return { ...s.pub, voteUrl: voteUrl(), qrVote: qrSvg(voteUrl()), qrWifi: qrSvg(wifiString()), wifiName: store.settings.wifi.ssid || '' };
+    if (cl.view === 'dj') return { ...s.pub, recs: s.recs, hints: s.hints, vetoed: s.vetoed, chat: visibleChat(true), dj: { ...djExtras(), genreRule: s.genreRule } };
+    if (cl.view === 'screen') return { ...s.pub, qrRecap: s.pub.recap ? qrSvg(recapUrl()) : null, recapUrl: recapUrl(), voteUrl: voteUrl(), qrVote: qrSvg(voteUrl()), qrWifi: qrSvg(wifiString()), wifiName: store.settings.wifi.ssid || '' };
     return { ...s.pub, me: personal(cl.did) };
   };
   let pushTimer = null;
@@ -187,8 +225,15 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     }, 120);
   };
   store.onChange(broadcast);
+  const audience = () => {
+    let n = 0;
+    for (const cl of clients) if (cl.view === 'vote') n += 1;
+    return n;
+  };
   const tick = setInterval(() => {
     store.updateLeader();
+    store.audience = audience();
+    store.sampleEnergy(store.audience);
     broadcast();
   }, 5000);
 
@@ -207,6 +252,11 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     for (const res of pulseClients) res.write(msg);
   };
   let audioPushAt = 0;
+  // Emoji taps go straight to the TV on the beat feed, not through the full state broadcast
+  const pushReact = (emoji) => {
+    const msg = `event: react\ndata: ${JSON.stringify({ e: emoji })}\n\n`;
+    for (const res of pulseClients) res.write(msg);
+  };
   pulse.on((kind) => {
     const now = Date.now();
     if (kind === 'audio' && now - audioPushAt < 40) return; // at most 25 a second
@@ -236,6 +286,16 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
       serveFile(res, 'vote.html');
     },
     'GET /screen': (req, res) => serveFile(res, 'screen.html'),
+    'GET /recap': (req, res) => serveFile(res, 'recap.html'),
+    'GET /api/recap': (req, res) => {
+      if (!store.settings.recap.showGuests && !isDj(req)) return send(res, 200, { ok: false, error: 'The recap appears here when the DJ wraps up the night' });
+      send(res, 200, { ok: true, ...store.recap() });
+    },
+    'POST /api/react': async (req, res) => {
+      const r = store.react(deviceId(req, res), String((await json(req)).emoji || ''));
+      if (r.ok && !r.silent) pushReact(r.emoji);
+      send(res, 200, r);
+    },
     'GET /dj': (req, res) => serveFile(res, 'dj.html'),
     'GET /art': (req, res, url) => {
       const t = store.trackById.get(url.searchParams.get('id') || '');
@@ -301,6 +361,10 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
       const { trackId } = await json(req);
       const did = deviceId(req, res);
       let t = store.trackById.get(trackId);
+      if (store.d.vetoed[trackId]) return send(res, 200, { ok: false, error: 'The DJ is passing on that one tonight' });
+      // A brand new song (or one not open yet) counts against this guest's request cap
+      const isNew = !t || (!store.inPool(t) && !t.suggested);
+      if (isNew && store.requestsLeft(did) <= 0) return send(res, 200, { ok: false, error: `That's your ${store.settings.fairPlay.requestCap} requests for tonight. You can still vote for songs already up.` });
       if (!t) {
         const seen = searchSeen.get(trackId);
         if (!seen) return send(res, 200, { ok: false, error: 'Search again, that result expired' });
@@ -314,7 +378,9 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
           });
         }
       }
-      send(res, 200, store.vote(did, t.id));
+      const r = store.vote(did, t.id);
+      if (r.ok && isNew) store.noteRequest(did);
+      send(res, 200, r);
     },
     // ----- line up songs for a genre that is not playing yet -----
     'GET /api/suggest/queue': (req, res, url) => {
@@ -401,6 +467,11 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
       if (!['off', 'background', 'full'].includes(v.mode)) v.mode = 'off';
       if (!['kaleido', 'tunnel', 'liquid'].includes(v.style)) v.style = 'kaleido';
       v.intensity = Math.max(0, Math.min(1, Number(v.intensity) || 0));
+      s.fairPlay.requestCap = Math.max(0, Math.min(50, Math.round(Number(s.fairPlay.requestCap) || 0)));
+      s.fairPlay.artistCooldownMin = Math.max(0, Math.min(240, Number(s.fairPlay.artistCooldownMin) || 0));
+      s.reactions.perMin = Math.max(1, Math.min(120, Math.round(Number(s.reactions.perMin) || 20)));
+      s.midi.holdSec = Math.max(0.5, Math.min(10, Number(s.midi.holdSec) || 2));
+      detector.holdMs = s.midi.holdSec * 1000;
       store.updateLeader();
       store.changed();
       return { ok: true };
@@ -430,6 +501,39 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     'POST /api/dj/suggestion/drop': async (req) => {
       const { genre, trackId } = await json(req);
       return store.dropSuggestion(String(genre || ''), String(trackId || ''));
+    },
+    'POST /api/dj/veto': async (req) => {
+      const { trackId, undo } = await json(req);
+      return undo ? store.unveto(String(trackId || '')) : store.veto(String(trackId || ''));
+    },
+    'POST /api/dj/midi': async (req) => midiIn((await json(req)).msgs),
+    'POST /api/dj/recap/playlist': async () => {
+      if (!spotify.connected) return { ok: false, error: 'Connect Spotify first' };
+      if (!spotify.canWritePlaylists) return { ok: false, error: 'Reconnect Spotify once (Library and sources) so the app may create playlists' };
+      const rc = store.recap();
+      const list = rc.played.length ? rc.played.map((p) => store.trackById.get(p.track.id)) : rc.topVoted.map((p) => store.trackById.get(p.track.id));
+      const uris = [];
+      const missing = [];
+      for (const t of list) {
+        if (!t) continue;
+        let sid = t.spotifyId || (t.id.startsWith('sp:') ? t.id.slice(3) : null);
+        if (!sid) {
+          try {
+            const hit = await spotify.findTrack(t);
+            sid = hit?.spotifyId || null;
+          } catch {
+            sid = null;
+          }
+        }
+        if (sid) uris.push(`spotify:track:${sid}`);
+        else missing.push(`${t.title} – ${t.artist}`);
+      }
+      if (!uris.length) return { ok: false, error: 'None of tonight\'s songs were found on Spotify' };
+      const day = new Date(rc.date || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      const pl = await spotify.createPlaylist(`${rc.partyName || 'Party'} · ${day}`, `What we danced to, ${rc.played.length || uris.length} songs picked with the crowd. Made with Crowd DJ.`, [...new Set(uris)]);
+      store.d.recapPlaylist = { ...pl, count: new Set(uris).size, missing, at: Date.now() };
+      store.changed();
+      return { ok: true, ...store.d.recapPlaylist };
     },
     'POST /api/dj/chat/hide': async (req) => store.hideChat((await json(req)).id),
     'POST /api/dj/mute': async (req) => store.muteDevice((await json(req)).deviceId, true),
@@ -489,6 +593,7 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
       const body = JSON.parse(await readBody(req, 300e6));
       return { ok: true, ...store.importRekordbox({ tracks: body.tracks || [], playlists: body.playlists || [] }) };
     },
+    'POST /api/bridge/midi': async (req) => midiIn((await json(req)).msgs),
     'POST /api/bridge/now-playing': async (req) => store.nowPlayingFromBridge(await json(req)),
     'POST /api/bridge/decks': async (req) => {
       // { decks: [{ n, trackId? , title?, artist?, bpm? }], master?: n }
@@ -506,6 +611,7 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
       if (action === 'lock_next') return store.lockNext(trackId);
       if (action === 'mark_playing') return store.markPlaying(trackId);
       if (action === 'switch_genre') return store.switchGenre(genre);
+      if (action === 'veto') return store.veto(trackId);
       if (action === 'set_sources' && patch) {
         Object.assign(store.settings.sources, patch.sources || {});
         if (patch.combine) store.settings.combine = patch.combine;
@@ -555,7 +661,7 @@ export function createApp({ dataDir = DATA, port = PORT, demo = false, osc = fal
     }
   });
 
-  return { server, store, spotify, pulse, close: () => { clearInterval(tick); clearInterval(pulseTick); for (const r of pulseClients) r.end(); follower?.close(); oscSock?.close(); server.close(); for (const c of clients) c.res.end(); }, voteUrl };
+  return { server, store, spotify, pulse, close: () => { clearInterval(tick); clearInterval(pulseTick); for (const r of pulseClients) r.end(); follower?.close(); detector.close(); oscSock?.close(); server.close(); for (const c of clients) c.res.end(); }, voteUrl };
 }
 
 // Start when run directly

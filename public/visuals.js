@@ -183,17 +183,20 @@ var Visuals = (function () {
     apply();
   }
 
-  function start(cb) {
+  // onReact(emoji) gets guests' emoji taps from the same feed, even when WebGL is missing
+  function start(cb, onReact) {
     onMode = cb;
-    if (!setup()) {
-      if (window.console) console.warn('No WebGL on this browser: visuals are off');
-      return;
-    }
+    var ok = setup();
+    if (!ok && window.console) console.warn('No WebGL on this browser: visuals are off');
     if (!window.EventSource) return;
     var es = new EventSource('/pulse');
     es.onmessage = function (e) {
+      if (!ok) return;
       try { update(JSON.parse(e.data)); } catch (err) {}
     };
+    if (onReact) es.addEventListener('react', function (e) {
+      try { onReact(JSON.parse(e.data).e); } catch (err) {}
+    });
   }
 
   return { start: start, state: function () { return P; } };

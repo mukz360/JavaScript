@@ -90,6 +90,19 @@ export function seedDemo(store) {
     { id: 'c2', deviceId: 'demo1'.padEnd(24, '0'), name: 'Priya', text: 'tech house next please', t: Date.now() - 60000, hidden: false },
     { id: 'c3', deviceId: 'demo3'.padEnd(24, '0'), name: 'Alex', text: 'bass is unreal', t: Date.now() - 30000, hidden: false },
   );
+  // Totals for the recap and a few emoji taps for the energy meter
+  for (const v of store.d.votes) {
+    store.d.stats.votes[v.trackId] = (store.d.stats.votes[v.trackId] || 0) + 1;
+    store.guestStat(v.deviceId).votes += 1;
+  }
+  const emojis = store.settings.reactions.emojis;
+  for (let i = 0; i < 14; i++) {
+    const did = `demo${i % 6}`.padEnd(24, '0');
+    const e = emojis[i % 3];
+    store.d.reacts.push({ t: Date.now() - (14 - i) * 3500, e, d: did });
+    store.d.stats.emojis[e] = (store.d.stats.emojis[e] || 0) + 1;
+    store.guestStat(did).reactions += 1;
+  }
   store.d.session.leader = 'Tech House';
   store.d.session.leaderSince = Date.now() - 3 * 60000;
   store.changed();

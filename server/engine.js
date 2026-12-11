@@ -220,3 +220,40 @@ export function findBridge(current, goal, pool, opts = {}) {
   }
   return best ? best.track : null;
 }
+
+/** Keys that mix from `raw` (Camelot), best first: same, ±1, relative, then +2 boost. */
+export function safeKeys(raw) {
+  const k = parseKey(raw);
+  if (!k) return [];
+  const wrap = (n) => ((n - 1 + 12) % 12) + 1;
+  const other = k.letter === 'A' ? 'B' : 'A';
+  return [
+    { key: `${k.num}${k.letter}`, move: 'same key' },
+    { key: `${wrap(k.num + 1)}${k.letter}`, move: '+1' },
+    { key: `${wrap(k.num - 1)}${k.letter}`, move: '-1' },
+    { key: `${k.num}${other}`, move: k.letter === 'A' ? 'relative major' : 'relative minor' },
+    { key: `${wrap(k.num + 2)}${k.letter}`, move: '+2 energy boost' },
+  ];
+}
+
+/**
+ * How well `cand` mixes out of `current`, as a 0-100 score and a short hint for the decks.
+ * Key fit counts 60, tempo 40 (no pitch change = 40, at the pitch limit = 0).
+ */
+export function mixHint(current, cand, opts = {}) {
+  const maxPitch = opts.maxPitch ?? 0.06;
+  const t = transition(current, cand, opts);
+  if (!current) return { score: null, ok: t.ok, hint: 'Nothing playing yet', key: keyLabel(t.effKey), pitch: null, bpmGap: null };
+  const keyPts = 60 * t.fit.score;
+  let tempoPts = 20; // unknown tempo: neither good nor bad
+  if (t.variant) tempoPts = t.okTempo ? 40 * (1 - Math.min(1, Math.abs(t.pitch) / Math.max(maxPitch, 0.001))) : 0;
+  const curBpm = current.playBpm || current.bpm || null;
+  const bpmGap = curBpm && t.variant ? Math.round((t.variant - curBpm) * 10) / 10 : null;
+  const bits = [];
+  bits.push(t.fit.move === 'unknown key' ? 'key unknown' : `${t.fit.move} (${keyLabel(parseKey(current.playKey || current.key))} → ${keyLabel(t.effKey)})`);
+  if (t.unknownTempo) bits.push('BPM unknown, check by ear');
+  else if (t.okTempo) bits.push(Math.abs(t.pitch) < 0.0005 ? 'no pitch change' : `${t.pitch >= 0 ? '+' : ''}${(t.pitch * 100).toFixed(1)}% pitch`);
+  else bits.push(`${bpmGap > 0 ? '+' : ''}${bpmGap} BPM, too far to pitch`);
+  if (t.variant && cand.bpm && t.variant !== cand.bpm) bits.push(t.variant > cand.bpm ? 'double time' : 'half time');
+  return { score: Math.round(keyPts + tempoPts), ok: t.ok, hint: bits.join(' · '), key: keyLabel(t.effKey), pitch: t.pitch ?? null, bpmGap };
+}

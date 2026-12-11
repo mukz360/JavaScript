@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { rank, findBridge, transition, targetBpm, defaultCurve, keyLabel, parseKey, genreTarget } from './engine.js';
+import { rank, findBridge, transition, targetBpm, defaultCurve, keyLabel, parseKey, genreTarget, mixHint, safeKeys } from './engine.js';
 import { trackGenres, guessGenre, enrichFromRekordbox, matchKey, norm } from './library.js';
 
 export const ALL_GENRES = ['House', 'Deep House', 'Tech House', 'Techno', 'DnB', 'Latino', 'Groove House', 'Disco'];
@@ -35,6 +35,14 @@ export function defaultSettings() {
     decks: { followDecks: true, oscEnabled: true, oscPort: 4460 },
     // Music-reactive visuals on the TV: mode off | background | full, style kaleido | tunnel | liquid
     visuals: { mode: 'off', style: 'kaleido', intensity: 0.7 },
+    // Fair play: new Spotify requests per guest per night, and how long an artist rests after being played
+    fairPlay: { requestCap: 3, artistCooldownMin: 30 },
+    // Emoji taps from phones float across the TV and feed the energy meter
+    reactions: { enabled: true, emojis: ['🔥', '🙌', '❤️', '💃', '🤯'], perMin: 20 },
+    // DDJ-FLX4 over MIDI: LOAD puts the next pick on that deck, the faders tell which deck is live
+    midi: { enabled: true, holdSec: 2 },
+    // End of night recap: shown on phones and the TV once you switch it on
+    recap: { showGuests: false },
   };
 }
 
@@ -49,7 +57,22 @@ function emptyData() {
     genreQueues: {},
     chat: [],
     devices: {},
+    // DJ vetoes: { [trackId]: time }. Vetoed songs cannot be voted, requested or lined up tonight
+    vetoed: {},
+    // Recent emoji taps for the energy meter: [{ t, e, d }]
+    reacts: [],
+    // Running totals for the end of night recap (votes are removed once a song plays, these are not)
+    stats: { votes: {}, guests: {}, emojis: {}, energy: {}, peak: null },
+    recapPlaylist: null,
   };
+}
+
+const REACT_KEEP_MS = 10 * 60000;
+const REACT_GAP_MS = 250;
+
+/** Artist names in a credit like "A, B feat. C" or "A & B", lower case. */
+export function artistSet(artist) {
+  return new Set(String(artist || '').toLowerCase().split(/\s*(?:,|&|\bfeat\.?|\bft\.?|\bvs\.?|\bx\b|\band\b)\s*/).map((a) => a.trim()).filter(Boolean));
 }
 
 function deepMerge(base, patch) {
@@ -137,6 +160,10 @@ export class Store {
       }
     }
     return dev;
+  }
+
+  guestStat(deviceId) {
+    return (this.d.stats.guests[deviceId] ||= { votes: 0, requests: 0, lineups: 0, reactions: 0 });
   }
 
   setName(deviceId, name) {
@@ -245,6 +272,7 @@ export class Store {
   inPool(track) {
     const s = this.settings;
     if (track.source === 'deck') return false;
+    if (this.d.vetoed[track.id]) return false;
     // Songs the crowd lined up for the genre that is playing now are always open
     const active = this.d.session.activeGenre;
     if (active && this.d.genreQueues[active]?.[track.id]) return true;
@@ -301,16 +329,188 @@ export class Store {
   vote(deviceId, trackId) {
     if (this.settings.freeze) return { ok: false, error: 'Track voting is paused by the DJ' };
     const track = this.trackById.get(trackId);
+    if (this.d.vetoed[trackId]) return { ok: false, error: 'The DJ is passing on that one tonight' };
     if (!track || !this.inPool(track)) return { ok: false, error: 'That track is not open for votes right now' };
     if (this.d.session.history.some((h) => h.trackId === trackId)) return { ok: false, error: 'Already played tonight' };
     if (this.d.votes.some((v) => v.trackId === trackId && v.deviceId === deviceId)) return { ok: false, error: 'You already voted for this one' };
+    const rest = this.artistCooldown(track);
+    if (rest) return { ok: false, error: `${track.artist} just played, back in ${rest} min` };
     const dev = this.device(deviceId);
     if (dev.tokens <= 0) return { ok: false, error: 'No votes left, more soon' };
     if (dev.tokens === this.settings.voting.maxTokens) dev.lastRegen = Date.now();
     dev.tokens -= 1;
     this.d.votes.push({ trackId, deviceId, t: Date.now() });
+    this.d.stats.votes[trackId] = (this.d.stats.votes[trackId] || 0) + 1;
+    this.guestStat(deviceId).votes += 1;
     this.changed();
     return { ok: true };
+  }
+
+  // ---------- fair play ----------
+  /** Minutes until an artist who played recently is open again (0 = open now). */
+  artistCooldown(track) {
+    const mins = this.settings.fairPlay.artistCooldownMin;
+    if (!mins || !track?.artist) return 0;
+    const want = artistSet(track.artist);
+    const cut = Date.now() - mins * 60000;
+    for (let i = this.d.session.history.length - 1; i >= 0; i--) {
+      const h = this.d.session.history[i];
+      if (h.t < cut) break;
+      if (h.trackId === track.id) continue;
+      const t = this.trackById.get(h.trackId);
+      if (!t) continue;
+      for (const a of artistSet(t.artist)) {
+        if (want.has(a)) return Math.max(1, Math.ceil((h.t + mins * 60000 - Date.now()) / 60000));
+      }
+    }
+    return 0;
+  }
+
+  /** New songs this guest may still request from Spotify tonight (Infinity when there is no cap). */
+  requestsLeft(deviceId) {
+    const cap = Number(this.settings.fairPlay.requestCap) || 0;
+    if (!cap) return Infinity;
+    return Math.max(0, cap - (this.d.stats.guests[deviceId]?.requests || 0));
+  }
+
+  noteRequest(deviceId) {
+    this.guestStat(deviceId).requests += 1;
+  }
+
+  /** DJ says no: votes come off (tokens back to the guests who spent them) and the song is closed for the night. */
+  veto(trackId) {
+    if (!this.trackById.has(trackId)) return { ok: false, error: 'Unknown track' };
+    const max = this.settings.voting.maxTokens;
+    let refunded = 0;
+    for (const v of this.d.votes) {
+      if (v.trackId !== trackId || v.queued) continue;
+      const dev = this.device(v.deviceId);
+      dev.tokens = Math.min(max, dev.tokens + 1);
+      refunded += 1;
+    }
+    this.d.votes = this.d.votes.filter((v) => v.trackId !== trackId);
+    for (const q of Object.values(this.d.genreQueues)) delete q[trackId];
+    if (this.d.session.upNext === trackId) this.d.session.upNext = null;
+    this.d.vetoed[trackId] = Date.now();
+    this.changed();
+    return { ok: true, refunded };
+  }
+
+  unveto(trackId) {
+    delete this.d.vetoed[trackId];
+    this.changed();
+    return { ok: true };
+  }
+
+  vetoList() {
+    return Object.entries(this.d.vetoed).sort((a, b) => b[1] - a[1]).map(([id, t]) => ({ t, track: pub(this.trackById.get(id)) })).filter((x) => x.track);
+  }
+
+  // ---------- reactions and the energy meter ----------
+  react(deviceId, emoji) {
+    const r = this.settings.reactions;
+    if (!r.enabled) return { ok: false, error: 'Reactions are off' };
+    if (!r.emojis.includes(emoji)) return { ok: false, error: 'Unknown reaction' };
+    const dev = this.device(deviceId);
+    if (dev.muted) return { ok: true, silent: true };
+    const now = Date.now();
+    dev.reactTimes = (dev.reactTimes || []).filter((t) => now - t < 60000);
+    if (dev.reactTimes.length && now - dev.reactTimes[dev.reactTimes.length - 1] < REACT_GAP_MS) return { ok: false, error: 'Easy, one at a time' };
+    if (dev.reactTimes.length >= r.perMin) return { ok: false, error: 'Save some for the drop' };
+    dev.reactTimes.push(now);
+    this.d.reacts.push({ t: now, e: emoji, d: deviceId });
+    while (this.d.reacts.length && now - this.d.reacts[0].t > REACT_KEEP_MS) this.d.reacts.shift();
+    this.d.stats.emojis[emoji] = (this.d.stats.emojis[emoji] || 0) + 1;
+    this.guestStat(deviceId).reactions += 1;
+    this.save(); // no full broadcast per tap; the energy meter refreshes on the 5 second tick
+    return { ok: true, emoji };
+  }
+
+  /**
+   * Crowd energy 0-100 from emoji taps: taps per minute per phone over the last minute,
+   * squashed so a handful of keen guests can't max it out alone. Trend compares with the two minutes before.
+   */
+  energy(audience = 0) {
+    const now = Date.now();
+    const last = this.d.reacts.filter((x) => now - x.t < 60000);
+    const before = this.d.reacts.filter((x) => now - x.t >= 60000 && now - x.t < 180000);
+    const heads = Math.max(3, audience, new Set(last.map((x) => x.d)).size);
+    const perHead = last.length / heads;
+    const score = Math.round(100 * (1 - Math.exp(-perHead / 1.5)));
+    const prevRate = before.length / 2;
+    const trend = last.length > prevRate * 1.3 + 1 ? 'up' : last.length < prevRate * 0.7 - 1 ? 'down' : 'steady';
+    const counts = {};
+    for (const x of last) counts[x.e] = (counts[x.e] || 0) + 1;
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    return { score, perMin: last.length, people: new Set(last.map((x) => x.d)).size, trend, top };
+  }
+
+  /** Called every few seconds: keeps per-track energy and the night's peak for the recap. */
+  sampleEnergy(audience = 0) {
+    const e = this.energy(audience);
+    const np = this.d.session.nowPlaying?.trackId;
+    if (np) {
+      const s = (this.d.stats.energy[np] ||= { sum: 0, n: 0, max: 0 });
+      s.sum += e.score;
+      s.n += 1;
+      s.max = Math.max(s.max, e.score);
+    }
+    if (e.score > 0 && (!this.d.stats.peak || e.score > this.d.stats.peak.score)) this.d.stats.peak = { score: e.score, t: Date.now(), trackId: np || null, top: e.top };
+    return e;
+  }
+
+  // ---------- end of night recap ----------
+  recap() {
+    const st = this.d.stats;
+    const s = this.d.session;
+    const played = s.history.map((h, i) => {
+      const t = this.trackById.get(h.trackId);
+      const en = st.energy[h.trackId];
+      return { n: i + 1, t: h.t, track: pub(t), votes: st.votes[h.trackId] || 0, energy: en && en.n ? Math.round(en.sum / en.n) : null };
+    }).filter((x) => x.track);
+    const topVoted = Object.entries(st.votes).sort((a, b) => b[1] - a[1]).slice(0, 10)
+      .map(([id, n]) => ({ track: pub(this.trackById.get(id)), votes: n, played: s.history.some((h) => h.trackId === id) })).filter((x) => x.track);
+    const guests = Object.entries(st.guests).map(([id, g]) => ({ name: this.d.devices[id]?.name || '', ...g, score: g.votes + 2 * g.requests + g.lineups }))
+      .filter((g) => g.score > 0).sort((a, b) => b.score - a.score);
+    const topGuests = guests.filter((g) => g.name).slice(0, 5).map(({ name, votes, requests, lineups, reactions }) => ({ name, votes, requests, lineups, reactions }));
+    const peakT = st.peak?.trackId ? this.trackById.get(st.peak.trackId) : null;
+    const emojis = Object.entries(st.emojis).sort((a, b) => b[1] - a[1]).map(([e, n]) => ({ e, n }));
+    const first = s.history[0]?.t || s.startedAt || null;
+    const lastT = s.history.length ? s.history[s.history.length - 1].t : null;
+    return {
+      partyName: this.settings.partyName,
+      date: first,
+      hours: first && lastT ? Math.round(((Date.now() - first) / 3600000) * 10) / 10 : null,
+      played,
+      topVoted,
+      topGuests,
+      guestsTakingPart: guests.length,
+      totalVotes: Object.values(st.votes).reduce((a, b) => a + b, 0),
+      emojis,
+      totalReactions: emojis.reduce((a, b) => a + b.n, 0),
+      peak: st.peak && peakT ? { score: st.peak.score, t: st.peak.t, track: pub(peakT), top: st.peak.top } : null,
+      playlist: this.d.recapPlaylist,
+    };
+  }
+
+  // ---------- harmonic and BPM hints for the top crowd picks ----------
+  /** The crowd's top voted songs, re-ranked by how well each mixes out of what is playing now. */
+  hints(limit = 8) {
+    const cur = this.current();
+    const raw = this.rawVotes();
+    const decayed = this.decayedVotes();
+    const played = new Set(this.d.session.history.map((h) => h.trackId));
+    const top = [...raw.keys()].filter((id) => !played.has(id) && this.trackById.has(id) && id !== cur?.id)
+      .sort((a, b) => (decayed.get(b) || 0) - (decayed.get(a) || 0)).slice(0, limit);
+    const rows = top.map((id) => {
+      const t = this.trackById.get(id);
+      const h = mixHint(cur, t, this.mixOpts());
+      const rest = this.artistCooldown(t);
+      return { track: pub(t), votes: raw.get(id), score: h.score, ok: h.ok && !rest, hint: rest ? `artist rests ${rest} more min · ${h.hint}` : h.hint, playKey: h.key, pitch: h.pitch, bpmGap: h.bpmGap, cooldown: rest };
+    });
+    rows.sort((a, b) => (b.ok - a.ok) || ((b.score ?? 0) - (a.score ?? 0)) || b.votes - a.votes);
+    const key = cur ? cur.playKey || cur.key : null;
+    return { from: cur ? { track: pub(cur), bpm: cur.playBpm || cur.bpm || null, key } : null, safeKeys: safeKeys(key), rows };
   }
 
   genreVote(deviceId, genre) {
@@ -372,7 +572,7 @@ export class Store {
     const q = this.d.genreQueues[genre] || {};
     const played = new Set(this.d.session.history.map((h) => h.trackId));
     return Object.entries(q)
-      .filter(([id]) => this.trackById.has(id) && !played.has(id))
+      .filter(([id]) => this.trackById.has(id) && !played.has(id) && !this.d.vetoed[id])
       .map(([id, e]) => ({ track: pub(this.trackById.get(id)), n: e.by.length, mine: !!deviceId && e.by.includes(deviceId), t: e.t }))
       .sort((a, b) => b.n - a.n || a.t - b.t);
   }
@@ -386,6 +586,7 @@ export class Store {
     const t = this.trackById.get(trackId);
     if (!t || t.source === 'deck') return { ok: false, error: 'Unknown track' };
     if (this.d.session.history.some((h) => h.trackId === trackId)) return { ok: false, error: 'Already played tonight' };
+    if (this.d.vetoed[trackId] && !remove) return { ok: false, error: 'The DJ is passing on that one tonight' };
     const q = (this.d.genreQueues[genre] ||= {});
     const e = q[trackId];
     if (remove) {
@@ -401,6 +602,7 @@ export class Store {
     if (mine >= s.suggestions.perGuestPerGenre) return { ok: false, error: `You have ${mine} songs lined up for ${genre}, take one off first` };
     if (e) e.by.push(deviceId);
     else q[trackId] = { by: [deviceId], t: Date.now() };
+    this.guestStat(deviceId).lineups += 1;
     this.changed();
     return { ok: true };
   }
@@ -425,6 +627,7 @@ export class Store {
       for (const deviceId of e.by) {
         if (have.has(`${trackId}|${deviceId}`)) continue;
         this.d.votes.push({ trackId, deviceId, t: now, queued: genre });
+        this.d.stats.votes[trackId] = (this.d.stats.votes[trackId] || 0) + 1;
         have.add(`${trackId}|${deviceId}`);
         n += 1;
       }
@@ -608,6 +811,21 @@ export class Store {
     return { ok: true, live: s.liveDeck, loaded: next?.track?.title || null };
   }
 
+  /**
+   * The LOAD button on the controller was pressed. Without rkbx_link we cannot read the title,
+   * so assume it is the pick shown as Up next (your locked one, else the crowd's best mixable choice).
+   * rkbx_link, when it runs, reports the real title a moment later and overrides this.
+   */
+  controllerLoad(n) {
+    const deck = Number(n);
+    const s = this.d.session;
+    if (s.liveDeck === deck) s.liveDeck = null;
+    const pick = this.compute().upNext?.track;
+    const playingId = s.nowPlaying?.trackId;
+    if (!pick || pick.id === playingId) return { ok: false, error: 'No pick to put on that deck' };
+    return { ...this.deckLoad(deck, { trackId: pick.id }), title: pick.title };
+  }
+
   /** The master deck's title from rkbx_link: work out which deck that is. */
   masterTrack({ title, artist }) {
     const want = matchKey({ title, artist });
@@ -642,6 +860,16 @@ export class Store {
     const active = s.activeGenre;
     const genreJump = !!(active && current && !this.genresOf(current).includes(active));
     const ranked = rank(pool, { current, target, votes: decayed, weights: this.settings.weights, opts: this.mixOpts(), played, recentArtists, genreJump });
+    // Fair play: an artist who just played rests before they can come round again
+    for (const r of ranked) {
+      const rest = this.artistCooldown(r.track);
+      if (!rest) continue;
+      r.mixable = false;
+      r.cooldown = rest;
+      r.reasons = `artist rests ${rest} more min · ${r.reasons}`;
+    }
+    ranked.sort((a, b) => (b.mixable - a.mixable) || (b.score - a.score));
+    const onDeck = new Set([1, 2].map((n) => s.decks[n]?.trackId).filter((id) => id && id !== s.nowPlaying?.trackId));
     const recs = ranked.slice(0, 15);
     const mixableTop = ranked.filter((r) => r.mixable).slice(0, 3).map((r) => r.track.id);
 
@@ -653,7 +881,9 @@ export class Store {
       const r = ranked.find((x) => x.track.id === id);
       let status = 'later';
       let bridge = null;
-      if (r && r.mixable) status = mixableTop.includes(id) ? 'soon' : 'mixable';
+      if (onDeck.has(id)) status = 'ondeck';
+      else if (r && r.cooldown) status = 'cooldown';
+      else if (r && r.mixable) status = mixableTop.includes(id) ? 'soon' : 'mixable';
       else if (r && r.pace) status = 'later';
       else if (current && board.length < 6) {
         const b = findBridge(current, t, pool.filter((p) => !played.has(p.id)), this.mixOpts());
@@ -662,7 +892,7 @@ export class Store {
           bridge = pub(b);
         }
       }
-      if (!current) status = 'soon';
+      if (!current && status === 'later') status = 'soon';
       board.push({ track: pub(t), votes: n, status, bridge, inPool: this.inPool(t) });
       if (board.length >= 12) break;
     }
@@ -692,6 +922,10 @@ export class Store {
       genre: this.genreStatus(),
       queues: this.queueSummary(),
       genreJump,
+      hints: this.hints(),
+      energy: this.energy(this.audience || 0),
+      vetoed: this.vetoList().slice(0, 20),
+      recapOn: !!this.settings.recap.showGuests,
       poolSize: pool.length,
       history: s.history.slice(-20).map((h) => ({ t: h.t, track: pub(this.trackById.get(h.trackId)) })),
     };
